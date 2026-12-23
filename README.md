@@ -180,6 +180,21 @@ Görs med oscilloskop innan något kopplas till ESP32:
 
 Koppla aldrig datakabeln direkt till ESP32. ESP32 och värmaren måste ha gemensam jord.
 
+## Logga datakabeln
+
+Programmet i `src/datalog` skriver ut varje meddelande på datakabeln med tid, tid sedan förra, längd och innehåll. Det sänder aldrig på kabeln. Mät kabeln och koppla in spänningsdelaren först.
+
+```sh
+pio run -e datalog -t upload
+mkdir -p logs
+pio device monitor -e datalog --quiet | tee logs/data-1.csv
+```
+
+- Hastigheten är 25 000 baud. Ändra `DATALOG_BAUD` i `platformio.ini` om mätningen visar något annat.
+- Signalen ska vara hög i vila. Är den låg sätter du `DATALOG_INVERT` till 1.
+- Rapporteras mottagningsfel är hastigheten, polariteten eller kopplingen fel. Det är normalt när datakabeln inte är inkopplad men spänningsdelaren är det.
+- Anteckna klockslag för start, stopp och när skärmen tänds och släcks, så att loggen går att tolka.
+
 ## Plan
 
 1. Få igång varje sensor för sig på värmarenheten.
