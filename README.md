@@ -107,10 +107,11 @@ Inte provat på riktig hårdvara. Jämför med märkningen på kortet.
 | 7 | CC1101 CSN | CC1101 CSN |
 | 9 | | Knapp Ner, samma som BOOT-knappen |
 | 10 | CC1101 GDO0 | CC1101 GDO0 |
-| 20 | DS18B20 data | I2C SDA (OLED) |
-| 21 | Datakabel, bara mottagning, via spänningsdelare | I2C SCL (OLED) |
+| 20 | Datakabel, bara mottagning, via spänningsdelare | I2C SDA (OLED) |
+| 21 | DS18B20 data | I2C SCL (OLED) |
 
 - GPIO 2, 8 och 9 påverkar uppstarten. Håll inte in Ner när fjärrkontrollen startar.
+- ESP32-C3 sänder text på GPIO 21 vid uppstart. Koppla därför inte datakabeln dit.
 - Knapparna kopplas mellan GPIO och jord, med intern pull-up.
 - Alla moduler matas med 3,3 V, så att signalerna inte blir högre än ESP32 tål.
 

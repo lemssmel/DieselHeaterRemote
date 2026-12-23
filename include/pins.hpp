@@ -7,5 +7,5 @@ constexpr int PinSpiSck = 4;
 constexpr int PinSpiMiso = 5;
 constexpr int PinSpiMosi = 6;
 constexpr int PinRadioCs = 7;
-constexpr int PinOneWire = 20;
-constexpr int PinHeaterData = 21; // Bara mottagning, via spänningsdelare.
+constexpr int PinOneWire = 21;
+constexpr int PinHeaterData = 20; // Bara mottagning, via spänningsdelare. Inte 21, som sänder vid uppstart.
