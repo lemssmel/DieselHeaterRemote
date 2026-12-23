@@ -44,8 +44,18 @@ Fjärrkontroll  <--status----------  Värmarenhet  <--ström och temperatur-----
 
 - Samma CC1101 används till båda uppgifterna, men bara till en i taget.
 - Originalkontrollen och värmarens panel fungerar som vanligt. Därför utgår statusen alltid från mätningarna och inte från det senast skickade kommandot.
-- Använder originalkontrollen samma knapp för start och stopp får ett kommando aldrig upprepas utan att statusen har kontrollerats först.
 - Metoden förutsätter att originalkontrollens kod inte är rullande. Är den det behövs en annan lösning.
+
+Originalkontrollen har **samma knapp för start och stopp**. Värmarenheten måste därför veta värmarens status innan den sänder:
+
+| Status | Vid start | Vid stopp |
+| --- | --- | --- |
+| Avstängd | Sänd | Gör inget |
+| Startar eller igång | Gör inget | Sänd |
+| Nedkylning | Vänta tills den är avstängd | Gör inget |
+| Okänd, till exempel vid sensorfel | Sänd inte, visa fel | Sänd inte, visa fel |
+
+Efter en sändning väntar värmarenheten på att mätningarna ska visa en reaktion. Den sänder inte igen förrän statusen är säker. Hur lång tid det tar bestäms från loggarna.
 
 Originalkontrollens kod och inspelningar av den ska inte läggas upp i projektet, eftersom de kan användas för att starta värmaren.
 
@@ -140,7 +150,9 @@ pio device monitor --quiet | tee logs/start-1.csv
 - [ ] Originalkontrollens exakta frekvens, modulering och kod (undersöks med RTL-SDR)
 - [ ] Är koden för samma knapp likadan varje gång, eller rullande?
 - [x] Start och stopp sker genom att värmarenheten imiterar originalkontrollen
-- [ ] Har originalkontrollen skilda knappar eller samma knapp för start och stopp?
+- [x] Originalkontrollen har samma knapp för start och stopp
+- [ ] Räcker ett kort tryck, eller måste knappen hållas in?
+- [ ] Hur ser strömmen ut vid avstängning? Glödstiftet kan gå igång även då och likna en start.
 - [ ] Vad ska värmarenheten göra om kontakten med fjärrkontrollen bryts när värmaren är igång?
 - [ ] Är shunten märkt 75 mV?
 - [x] Temperaturkortet är MAX6675
