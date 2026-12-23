@@ -55,10 +55,14 @@ Originalkontrollen har **samma knapp för start och stopp**. Värmarenheten mås
 | Nedkylning | Vänta tills den är avstängd | Gör inget |
 | Okänd, till exempel vid sensorfel | Sänd inte, visa fel | Sänd inte, visa fel |
 
-Ett kort tryck väcker skärmen och ett kort tryck till startar eller stänger av värmaren. Vad som ska sändas beror på vilken skärm det är:
+Ett kort tryck väcker skärmen på värmarens panel och ett kort tryck till startar eller stänger av värmaren. Troligen sänder originalkontrollen samma signal båda gångerna. Är skärmen redan vaken räcker det med ett tryck, så två tryck på rad kan ge fel resultat. Förslag:
 
-- **Skärmen på originalkontrollen:** det första trycket sänder kanske ingenting. Då räcker det att imitera det andra.
-- **Skärmen på värmarens panel:** båda trycken sänds troligen. Då måste värmarenheten ta hänsyn till om skärmen redan är vaken, eftersom det första trycket då kan starta eller stänga av värmaren.
+1. Sänd ett tryck.
+2. Kontrollera om värmaren reagerar. Gör den det var skärmen redan vaken, och då är det klart.
+3. Om inget händer är skärmen nu vaken. Sänd ett tryck till innan den släcks.
+4. Kontrollera att värmaren reagerar. Annars visas ett fel.
+
+Det fungerar bara om en reaktion syns i mätningarna innan skärmen släcks. Annars måste värmarenheten vänta tills skärmen säkert är släckt och sedan sända två tryck. Kanske syns det på strömmen när skärmen tänds, och då går det att mäta direkt om den är vaken.
 
 Efter en sändning väntar värmarenheten på att mätningarna ska visa en reaktion. Den sänder inte igen förrän statusen är säker. Hur lång tid det tar bestäms från loggarna.
 
@@ -157,10 +161,11 @@ pio device monitor --quiet | tee logs/start-1.csv
 - [x] Start och stopp sker genom att värmarenheten imiterar originalkontrollen
 - [x] Originalkontrollen har samma knapp för start och stopp
 - [x] Ett kort tryck väcker skärmen, ett till startar eller stänger av
-- [ ] Sitter skärmen på originalkontrollen eller på värmarens panel?
-- [ ] Sänds något vid det första trycket? (undersöks med RTL-SDR)
-- [ ] Hur länge är skärmen vaken?
-- [ ] Visar originalkontrollen värmarens status? Då går radion åt båda hållen.
+- [x] Skärmen sitter på värmarens panel
+- [ ] Sänds samma signal vid båda trycken? (undersöks med RTL-SDR)
+- [ ] Hur länge är skärmen vaken efter ett tryck?
+- [ ] Hur snabbt syns start och stopp på strömmen?
+- [ ] Syns det på strömmen när skärmen tänds?
 - [ ] Hur ser strömmen ut vid avstängning? Glödstiftet kan gå igång även då och likna en start.
 - [ ] Vad ska värmarenheten göra om kontakten med fjärrkontrollen bryts när värmaren är igång?
 - [ ] Är shunten märkt 75 mV?
