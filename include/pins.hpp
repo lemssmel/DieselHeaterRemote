@@ -8,3 +8,4 @@ constexpr int PinSpiMiso = 5;
 constexpr int PinSpiMosi = 6;
 constexpr int PinRadioCs = 7;
 constexpr int PinOneWire = 20;
+constexpr int PinHeaterData = 21; // Bara mottagning, via spänningsdelare.

@@ -7,17 +7,21 @@ Fjärrkontroll med feedback till en dieselvärmare från Jula.
 ## Mål
 
 - Starta och stänga av värmaren på avstånd.
-- Se vad värmaren faktiskt gör: status, temperaturer, ström och spänning.
+- Se vad värmaren faktiskt gör: status, temperaturer, ström, spänning och om möjligt felkoder.
 - Få veta om en start misslyckas.
 
 ## Upplägg
 
 Två enheter som pratar med varandra på 433 MHz:
 
-- **Värmarenheten** sitter vid värmaren. Den mäter vad värmaren gör, skickar det till fjärrkontrollen och startar och stänger av värmaren genom att imitera originalkontrollen.
+- **Värmarenheten** sitter vid värmaren. Den lyssnar på datakabeln och mäter vad värmaren gör, skickar det till fjärrkontrollen och startar och stänger av värmaren genom att imitera originalkontrollen.
 - **Fjärrkontrollen** visar status på en OLED-skärm och skickar kommandon.
 
-Värmarens status räknas ut från mätningar, inte från datakabeln. Därför går värmarens egna felkoder inte att läsa.
+### Status
+
+**Huvudkälla:** datakabeln mellan värmaren och dess panel. Värmarenheten lyssnar bara och sänder aldrig på den. Där finns förhoppningsvis värmarens egen status och felkoder. Protokollet är inte undersökt än.
+
+**Kontroll och reserv:** ström och avgastemperatur. De används om datakabeln inte går att tolka eller slutar svara. Säger källorna emot varandra räknas statusen som okänd.
 
 | Tecken | Trolig status |
 | --- | --- |
@@ -33,7 +37,7 @@ Gränsvärdena bestäms genom att logga några riktiga starter och stopp.
 
 ```
 Fjärrkontroll  --egen radiolänk-->  Värmarenhet  --imiterad originalkontroll-->  Värmare
-Fjärrkontroll  <--status----------  Värmarenhet  <--ström och temperatur-------  Värmare
+Fjärrkontroll  <--status----------  Värmarenhet  <--datakabel och mätningar----  Värmare
 ```
 
 1. Fjärrkontrollen skickar start eller stopp till värmarenheten.
@@ -43,7 +47,7 @@ Fjärrkontroll  <--status----------  Värmarenhet  <--ström och temperatur-----
 5. Fjärrkontrollen visar resultatet.
 
 - Samma CC1101 används till båda uppgifterna, men bara till en i taget.
-- Originalkontrollen och värmarens panel fungerar som vanligt. Därför utgår statusen alltid från mätningarna och inte från det senast skickade kommandot.
+- Originalkontrollen och värmarens panel fungerar som vanligt. Därför utgår statusen alltid från datakabeln och mätningarna och inte från det senast skickade kommandot.
 - Metoden förutsätter att originalkontrollens kod inte är rullande. Är den det behövs en annan lösning.
 
 Originalkontrollen har **samma knapp för start och stopp**. Värmarenheten måste därför veta värmarens status innan den sänder:
@@ -62,9 +66,9 @@ Ett kort tryck väcker skärmen på värmarens panel och ett kort tryck till sta
 3. Om inget händer är skärmen nu vaken. Sänd ett tryck till innan den släcks.
 4. Kontrollera att värmaren reagerar. Annars visas ett fel.
 
-Det fungerar bara om en reaktion syns i mätningarna innan skärmen släcks. Annars måste värmarenheten vänta tills skärmen säkert är släckt och sedan sända två tryck. Kanske syns det på strömmen när skärmen tänds, och då går det att mäta direkt om den är vaken.
+Det fungerar bara om en reaktion syns på datakabeln eller i mätningarna innan skärmen släcks. Annars måste värmarenheten vänta tills skärmen säkert är släckt och sedan sända två tryck. Kanske syns det på strömmen när skärmen tänds, och då går det att mäta direkt om den är vaken.
 
-Efter en sändning väntar värmarenheten på att mätningarna ska visa en reaktion. Den sänder inte igen förrän statusen är säker. Hur lång tid det tar bestäms från loggarna.
+Efter en sändning väntar värmarenheten på att datakabeln eller mätningarna ska visa en reaktion. Den sänder inte igen förrän statusen är säker. Hur lång tid det tar bestäms från loggarna.
 
 Originalkontrollens kod och inspelningar av den ska inte läggas upp i projektet, eftersom de kan användas för att starta värmaren.
 
@@ -85,6 +89,7 @@ Originalkontrollens kod och inspelningar av den ska inte läggas upp i projektet
 | OLED SSD1306 0,96" | | 1 | |
 | Tryckknapp 12x12 | | 3 | |
 | 18650 med laddmodul | | 1 | Finns |
+| Motstånd till datakabeln | 2 | | Spänningsdelare. Värden väljs när spänningen är uppmätt |
 | 100 kΩ-motstånd | | 2 | Spänningsdelare för batterimätning |
 
 ## Förslag på pinnkoppling
@@ -103,7 +108,7 @@ Inte provat på riktig hårdvara. Jämför med märkningen på kortet.
 | 9 | | Knapp Ner, samma som BOOT-knappen |
 | 10 | CC1101 GDO0 | CC1101 GDO0 |
 | 20 | DS18B20 data | I2C SDA (OLED) |
-| 21 | Ledig | I2C SCL (OLED) |
+| 21 | Datakabel, bara mottagning, via spänningsdelare | I2C SCL (OLED) |
 
 - GPIO 2, 8 och 9 påverkar uppstarten. Håll inte in Ner när fjärrkontrollen startar.
 - Knapparna kopplas mellan GPIO och jord, med intern pull-up.
@@ -142,15 +147,27 @@ pio device monitor --quiet | tee logs/start-1.csv
 - MAX6675 visar 0 även när det är kallare än 0 °C.
 - Hittas inte serieporten vid uppladdning: håll in BOOT, tryck på RESET och släpp BOOT.
 
+## Mäta på datakabeln
+
+Görs med oscilloskop innan något kopplas till ESP32:
+
+1. Ta reda på vilken ledning som är minus, plus och data. Lita inte på färgerna.
+2. Koppla mätjorden till minus och mätspetsen till data.
+3. Mät den högsta spänningen. Den avgör motstånden. Vid 5 V passar 47 kΩ i serie från datakabeln och 82 kΩ till jord, vilket ger ungefär 3,2 V.
+4. Mät den kortaste pulsen. 40 µs motsvarar 25 000 baud, som många liknande värmare använder.
+
+Koppla aldrig datakabeln direkt till ESP32. ESP32 och värmaren måste ha gemensam jord.
+
 ## Plan
 
 1. Få igång varje sensor för sig på värmarenheten.
-2. Logga ström och temperaturer under några starter och stopp med värmarens vanliga styrning.
-3. Räkna ut status från loggarna.
-4. Få radiolänken att fungera åt båda hållen och visa status på fjärrkontrollen.
-5. Spela in originalkontrollen med RTL-SDR och ta reda på frekvens, modulering och kod.
-6. Imitera signalen med CC1101 och prova start och stopp på plats vid värmaren.
-7. Koppla ihop start och stopp med fjärrkontrollen och statusen.
+2. Mät spänning och hastighet på datakabeln med oscilloskop.
+3. Logga datakabeln, ström och temperaturer under några starter och stopp med värmarens vanliga styrning.
+4. Tolka datakabeln och jämför med mätningarna.
+5. Få radiolänken att fungera åt båda hållen och visa status på fjärrkontrollen.
+6. Spela in originalkontrollen med RTL-SDR och ta reda på frekvens, modulering och kod.
+7. Imitera signalen med CC1101 och prova start och stopp på plats vid värmaren.
+8. Koppla ihop start och stopp med fjärrkontrollen och statusen.
 
 ## Att ta reda på
 
@@ -168,6 +185,9 @@ pio device monitor --quiet | tee logs/start-1.csv
 - [ ] Syns det på strömmen när skärmen tänds?
 - [ ] Hur ser strömmen ut vid avstängning? Glödstiftet kan gå igång även då och likna en start.
 - [ ] Vad ska värmarenheten göra om kontakten med fjärrkontrollen bryts när värmaren är igång?
+- [ ] Vilka ledningar går till panelen, och vilken är data?
+- [ ] Datakabelns spänning och hastighet
+- [ ] Syns status, felkoder och om skärmen är vaken på datakabeln?
 - [ ] Är shunten märkt 75 mV?
 - [x] Temperaturkortet är MAX6675
 - [ ] Önskad räckvidd
