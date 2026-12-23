@@ -19,7 +19,7 @@ Två enheter som pratar med varandra på 433 MHz:
 
 ### Status
 
-**Huvudkälla:** datakabeln mellan värmaren och dess panel. Värmarenheten lyssnar bara och sänder aldrig på den. Där finns förhoppningsvis värmarens egen status och felkoder. Protokollet är inte undersökt än.
+**Huvudkälla:** datakabeln mellan värmaren och dess panel. Värmarenheten lyssnar bara och sänder inte på den (se [alternativet](#alternativ-sända-på-datakabeln)). Där finns förhoppningsvis värmarens egen status och felkoder. Protokollet är inte undersökt än.
 
 **Kontroll och reserv:** ström och avgastemperatur. De används om datakabeln inte går att tolka eller slutar svara. Säger källorna emot varandra räknas statusen som okänd.
 
@@ -71,6 +71,27 @@ Det fungerar bara om en reaktion syns på datakabeln eller i mätningarna innan 
 Efter en sändning väntar värmarenheten på att datakabeln eller mätningarna ska visa en reaktion. Den sänder inte igen förrän statusen är säker. Hur lång tid det tar bestäms från loggarna.
 
 Originalkontrollens kod och inspelningar av den ska inte läggas upp i projektet, eftersom de kan användas för att starta värmaren.
+
+### Alternativ: sända på datakabeln
+
+Start och stopp kan kanske skickas på datakabeln i stället för att imitera originalkontrollen. Det bestäms när datakabeln är loggad och tolkad.
+
+Fördelar: liknande värmare har ofta skilda kommandon för start och stopp, så samma knapp, vaken skärm och rullande kod spelar ingen roll. Effekt eller temperatur kan kanske också ställas in.
+
+| Sätt | För | Emot |
+| --- | --- | --- |
+| Sända i pauserna mellan panelens meddelanden | Enkel koppling, panelen kvar | Panelen kan skicka motstridiga kommandon |
+| Sitta mellan panelen och värmaren och bara ändra start och stopp | Inga krockar, panelen kvar | Går enheten sönder tappar panelen kontakten |
+| Ersätta panelen | Full kontroll | Enheten ansvarar för allt, även säker avstängning |
+
+Krav innan något sänds på datakabeln:
+
+- Hela meddelandet är tolkat, inte bara start och stopp. På liknande värmare innehåller det även gränser för bränslepump, fläkt och glödstift, och fel värden kan ge för mycket bränsle eller överhettning.
+- Kontrollsumman är känd och stämmer för alla loggade meddelanden.
+- Sändningen krockar inte med panelen.
+- Kopplingen är anpassad till datakabelns spänning och stör inte kabeln när ESP32 startar om eller är strömlös.
+
+Annars används den imiterade originalkontrollen.
 
 ## Delar
 
@@ -164,10 +185,10 @@ Koppla aldrig datakabeln direkt till ESP32. ESP32 och värmaren måste ha gemens
 1. Få igång varje sensor för sig på värmarenheten.
 2. Mät spänning och hastighet på datakabeln med oscilloskop.
 3. Logga datakabeln, ström och temperaturer under några starter och stopp med värmarens vanliga styrning.
-4. Tolka datakabeln och jämför med mätningarna.
+4. Tolka datakabeln och jämför med mätningarna. Välj sedan om start och stopp ska gå via datakabeln eller radion.
 5. Få radiolänken att fungera åt båda hållen och visa status på fjärrkontrollen.
 6. Spela in originalkontrollen med RTL-SDR och ta reda på frekvens, modulering och kod.
-7. Imitera signalen med CC1101 och prova start och stopp på plats vid värmaren.
+7. Prova start och stopp med den valda metoden, på plats vid värmaren.
 8. Koppla ihop start och stopp med fjärrkontrollen och statusen.
 
 ## Att ta reda på
@@ -176,7 +197,7 @@ Koppla aldrig datakabeln direkt till ESP32. ESP32 och värmaren måste ha gemens
 - [x] Värmaren har en egen fjärrkontroll på 433 MHz
 - [ ] Originalkontrollens exakta frekvens, modulering och kod (undersöks med RTL-SDR)
 - [ ] Är koden för samma knapp likadan varje gång, eller rullande?
-- [x] Start och stopp sker genom att värmarenheten imiterar originalkontrollen
+- [ ] Ska start och stopp gå via datakabeln eller genom att imitera originalkontrollen?
 - [x] Originalkontrollen har samma knapp för start och stopp
 - [x] Ett kort tryck väcker skärmen, ett till startar eller stänger av
 - [x] Skärmen sitter på värmarens panel
