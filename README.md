@@ -9,23 +9,91 @@ Fjärrkontroll med feedback till en dieselvärmare från Jula.
 - Starta, stoppa och ställa in värmaren på avstånd.
 - Se vad värmaren faktiskt gör: status, temperatur, spänning och felkoder.
 
-## Preliminär plan
+## Upplägg
 
-1. Ta reda på värmarens modell och hur panelen är kopplad.
-2. Mät spänningen på datakabeln och bara lyssna på trafiken.
-3. Tolka status och felkoder.
-4. Skicka kommandon: start, stopp och effekt.
-5. Bygg fjärrkontrollen.
+Två enheter som pratar med varandra på 433 MHz:
 
-Tänkt hårdvara: en ESP32 vid värmaren, med 12 V-matning och nivåanpassning till 3,3 V.
+- **Värmarenheten** mäter vad värmaren gör och skickar det till fjärrkontrollen. Hur den ska starta och stoppa värmaren är inte bestämt.
+- **Fjärrkontrollen** visar status på en OLED-skärm och skickar kommandon.
+
+Värmarens status räknas ut från mätningar, inte från datakabeln. Därför går värmarens egna felkoder inte att läsa.
+
+| Tecken | Trolig status |
+| --- | --- |
+| Hög ström | Glödstiftet är på, startförsök |
+| Avgastemperaturen stiger | Värmaren har tänt |
+| Ingen stigning inom några minuter | Misslyckad start |
+| Avgastemperaturen sjunker, fläkten går | Nedkylning |
+| Låg ström, kallt avgasrör | Avstängd |
+
+Gränsvärdena bestäms genom att logga några riktiga starter och stopp.
+
+## Delar
+
+| Del | Värmarenhet | Fjärrkontroll | Kommentar |
+| --- | --- | --- | --- |
+| ESP32-C3 SuperMini | 1 | 1 | |
+| CC1101 433 MHz med antenn | 1 | 1 | Endast 3,3 V |
+| MAX31855 eller MAX6675 | 1 | | Avgastemperatur |
+| Termoelement typ K, isolerad spets | 1 | | Kontrollera om det finns |
+| DS18B20 | 1 | | Rums- eller utblåsluft |
+| 4,7 kΩ-motstånd | 1 | | Mellan DS18B20 data och 3,3 V |
+| INA226 | 1 | | Ström och spänning |
+| Shunt FL-2C 50 A | 1 | | Kontrollera att den är märkt 75 mV |
+| DC/DC-omvandlare | 1 | | Finns. 12 V till 5 V |
+| Säkring | 1 | | Nära batteriet, för elektronikens matning |
+| OLED SSD1306 0,96" | | 1 | |
+| Tryckknapp 12x12 | | 3 | |
+| 18650 med laddmodul | | 1 | Finns |
+| 100 kΩ-motstånd | | 2 | Spänningsdelare för batterimätning |
+
+## Förslag på pinnkoppling
+
+Inte provat på riktig hårdvara. Jämför med märkningen på kortet.
+
+| GPIO | Värmarenhet | Fjärrkontroll |
+| --- | --- | --- |
+| 0 | I2C SDA (INA226) | Knapp Upp |
+| 1 | I2C SCL (INA226) | Knapp OK, kan väcka ur djupsömn |
+| 3 | MAX31855/MAX6675 CS | Batterispänning via spänningsdelare |
+| 4 | SPI SCK (CC1101 och MAX) | SPI SCK (CC1101) |
+| 5 | SPI MISO (CC1101 och MAX) | SPI MISO (CC1101) |
+| 6 | SPI MOSI (CC1101) | SPI MOSI (CC1101) |
+| 7 | CC1101 CSN | CC1101 CSN |
+| 9 | | Knapp Ner, samma som BOOT-knappen |
+| 10 | CC1101 GDO0 | CC1101 GDO0 |
+| 20 | DS18B20 data | I2C SDA (OLED) |
+| 21 | Ledig | I2C SCL (OLED) |
+
+- GPIO 2, 8 och 9 påverkar uppstarten. Håll inte in Ner när fjärrkontrollen startar.
+- Knapparna kopplas mellan GPIO och jord, med intern pull-up.
+- Alla moduler matas med 3,3 V, så att signalerna inte blir högre än ESP32 tål.
+
+## Strömförsörjning och mätning
+
+- Ställ in DC/DC-omvandlaren på 5 V och mät den **innan** ESP32 kopplas in på 5V-pinnen.
+- Om shunten är 50 A / 75 mV är resistansen 1,5 mΩ. INA226 mäter då i steg om ungefär 1,7 mA.
+- Ta bort INA226-kortets egen shunt (ofta märkt `R100`) när den externa används.
+- Shunten sitter i värmarens plusledning. Mät över shuntens små skruvar.
+- Shunten skyddar inte mot överström. Behåll värmarens egen säkring.
+- Mata inte fjärrkontrollen från USB och batteri samtidigt utan att ha kontrollerat att det är säkert.
+
+## Plan
+
+1. Få igång varje sensor för sig på värmarenheten.
+2. Logga ström och temperaturer under några starter och stopp med värmarens vanliga styrning.
+3. Räkna ut status från loggarna.
+4. Få radiolänken att fungera åt båda hållen och visa status på fjärrkontrollen.
+5. Lägg till start och stopp när metoden är vald.
 
 ## Att ta reda på
 
-- [ ] Modell och artikelnummer
-- [ ] Antal ledningar till panelen och deras färger
-- [ ] Medföljande fjärrkontroll eller Bluetooth?
-- [ ] Mobil eller egen dosa?
-- [ ] Räckvidd
+- [ ] Värmarens modell och artikelnummer
+- [ ] Har värmaren en egen fjärrkontroll, och är den på 433 MHz?
+- [ ] Hur ska start och stopp ske? Att härma fjärrkontrollen kräver att den inte använder rullande koder.
+- [ ] Är shunten märkt 75 mV?
+- [ ] Är temperaturkortet MAX31855 eller MAX6675?
+- [ ] Önskad räckvidd
 
 ## Säkerhet
 
