@@ -131,3 +131,11 @@ pio device monitor --quiet | tee logs/start-1.csv
 ## Referenser
 
 - Afterburner av Ray Jones, ett ESP32-projekt för liknande värmare. Om det passar den här modellen är inte kontrollerat.
+
+## Licens
+
+Copyright (C) 2026 lemssmel
+
+Projektet får användas, ändras och spridas enligt [GNU General Public License version 3](LICENSE) (GPL-3.0-only). Det lämnas utan garantier.
+
+Biblioteken som hämtas vid bygget har egna licenser: OneWire (MIT-liknande), DallasTemperature (LGPL) och Arduino-stödet för ESP32 (LGPL-2.1-or-later).
