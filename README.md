@@ -102,7 +102,6 @@ Annars används den imiterade originalkontrollen.
 | MAX6675 | 1 | | Avgastemperatur, 0 till 1024 °C |
 | Termoelement typ K, isolerad spets | 1 | | Kontrollera om det finns |
 | DS18B20 | 1 | | Rums- eller utblåsluft |
-| 4,7 kΩ-motstånd | 1 | | Mellan DS18B20 data och 3,3 V |
 | INA226 | 1 | | Ström och spänning |
 | Shunt FL-2C 50 A | 1 | | Kontrollera att den är märkt 75 mV |
 | DC/DC-omvandlare | 1 | | Finns. 12 V till 5 V |
@@ -110,8 +109,32 @@ Annars används den imiterade originalkontrollen.
 | OLED SSD1306 0,96" | | 1 | |
 | Tryckknapp 12x12 | | 3 | |
 | 18650 med laddmodul | | 1 | Finns |
-| Motstånd till datakabeln | 2 | | Spänningsdelare. Värden väljs när spänningen är uppmätt |
-| 100 kΩ-motstånd | | 2 | Spänningsdelare för batterimätning |
+
+### Motstånd
+
+En sortimentslåda med metallfilmsmotstånd, 1/4 W och 1 %, räcker till allt.
+
+| Värde | Värmarenhet | Fjärrkontroll | Används till |
+| --- | --- | --- | --- |
+| 4,7 kΩ | 1 | | DS18B20, mellan data och 3,3 V |
+| 47 kΩ | 1 | | Datakabeln, i serie till GPIO 20 |
+| 82 kΩ | 1 | | Datakabeln, från GPIO 20 till jord |
+| 100 kΩ | | 2 | Spänningsdelare för batterimätning |
+
+Värdena till datakabeln gäller om signalen är på 5 V. Mät först:
+
+| Uppmätt spänning | Koppling |
+| --- | --- |
+| 3,3 V | 10 kΩ i serie, inget motstånd till jord |
+| 5 V | 47 kΩ i serie och 82 kΩ till jord, eller 56 kΩ och 100 kΩ |
+| 12 V | Koppla inte in. En annan lösning behövs, eftersom batterispänningen varierar |
+
+### Bra att ha
+
+- Kopplingsdäck och kopplingssladdar
+- Keramiska kondensatorer, 100 nF
+- Säkringshållare och säkring, till exempel 1 A, för elektronikens 12 V-matning
+- Krympslang
 
 ## Förslag på pinnkoppling
 
@@ -175,7 +198,7 @@ Görs med oscilloskop innan något kopplas till ESP32:
 
 1. Ta reda på vilken ledning som är minus, plus och data. Lita inte på färgerna.
 2. Koppla mätjorden till minus och mätspetsen till data.
-3. Mät den högsta spänningen. Den avgör motstånden. Vid 5 V passar 47 kΩ i serie från datakabeln och 82 kΩ till jord, vilket ger ungefär 3,2 V.
+3. Mät den högsta spänningen. Den avgör [motstånden](#motstånd).
 4. Mät den kortaste pulsen. 40 µs motsvarar 25 000 baud, som många liknande värmare använder.
 
 Koppla aldrig datakabeln direkt till ESP32. ESP32 och värmaren måste ha gemensam jord.
