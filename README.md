@@ -55,6 +55,11 @@ Originalkontrollen har **samma knapp för start och stopp**. Värmarenheten mås
 | Nedkylning | Vänta tills den är avstängd | Gör inget |
 | Okänd, till exempel vid sensorfel | Sänd inte, visa fel | Sänd inte, visa fel |
 
+Ett kort tryck väcker skärmen och ett kort tryck till startar eller stänger av värmaren. Vad som ska sändas beror på vilken skärm det är:
+
+- **Skärmen på originalkontrollen:** det första trycket sänder kanske ingenting. Då räcker det att imitera det andra.
+- **Skärmen på värmarens panel:** båda trycken sänds troligen. Då måste värmarenheten ta hänsyn till om skärmen redan är vaken, eftersom det första trycket då kan starta eller stänga av värmaren.
+
 Efter en sändning väntar värmarenheten på att mätningarna ska visa en reaktion. Den sänder inte igen förrän statusen är säker. Hur lång tid det tar bestäms från loggarna.
 
 Originalkontrollens kod och inspelningar av den ska inte läggas upp i projektet, eftersom de kan användas för att starta värmaren.
@@ -151,7 +156,11 @@ pio device monitor --quiet | tee logs/start-1.csv
 - [ ] Är koden för samma knapp likadan varje gång, eller rullande?
 - [x] Start och stopp sker genom att värmarenheten imiterar originalkontrollen
 - [x] Originalkontrollen har samma knapp för start och stopp
-- [ ] Räcker ett kort tryck, eller måste knappen hållas in?
+- [x] Ett kort tryck väcker skärmen, ett till startar eller stänger av
+- [ ] Sitter skärmen på originalkontrollen eller på värmarens panel?
+- [ ] Sänds något vid det första trycket? (undersöks med RTL-SDR)
+- [ ] Hur länge är skärmen vaken?
+- [ ] Visar originalkontrollen värmarens status? Då går radion åt båda hållen.
 - [ ] Hur ser strömmen ut vid avstängning? Glödstiftet kan gå igång även då och likna en start.
 - [ ] Vad ska värmarenheten göra om kontakten med fjärrkontrollen bryts när värmaren är igång?
 - [ ] Är shunten märkt 75 mV?
