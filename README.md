@@ -203,6 +203,45 @@ Görs med oscilloskop innan något kopplas till ESP32:
 
 Koppla aldrig datakabeln direkt till ESP32. ESP32 och värmaren måste ha gemensam jord.
 
+## Koppla in datakabeln
+
+ESP32 kopplas parallellt på datakabeln och lyssnar bara. Panelen sitter kvar som vanligt. Schemat gäller när signalen är på 5 V, se [motstånden](#motstånd) för andra spänningar. Inte provat på riktig hårdvara.
+
+```
+Värmare ---- plus -------------------- Panel    (kopplas inte till ESP32)
+Värmare ---- minus ----*-------------- Panel
+Värmare ---- data -----|----*--------- Panel
+                       |    |
+                       |  [47 kΩ]
+                       |    |
+                       |    *--------- GPIO 20
+                       |    |
+                       |  [82 kΩ]
+                       |    |
+                       *----*--------- GND
+```
+
+`*` är en förbindelse. Dataledningen korsar inte minus. Sätt motstånden nära ESP32 och håll sladdarna korta.
+
+Strömförsörjning, använd aldrig båda samtidigt:
+
+| När | Matning |
+| --- | --- |
+| Loggning | USB från datorn, helst en bärbar på batteri |
+| Färdigt bygge | 12 V-batteri, säkring, DC/DC på 5 V, sedan ESP32:s 5V och GND |
+
+Ta inte ström från panelens kabel.
+
+Första inkopplingen:
+
+1. Låt värmaren vara avstängd och helt nedkyld. Bryt sedan dess 12 V.
+2. Koppla minus först och sedan data via motstånden, men vänta med GPIO 20. Kontrollera att inget är kortslutet.
+3. Slå på värmarens 12 V och mät i punkten där GPIO 20 ska sitta. Den ska vara högst 3,3 V.
+4. Bryt värmarens 12 V igen, koppla in GPIO 20 och anslut USB.
+5. Slå på värmarens 12 V och starta loggen.
+
+Koppla bort dataledningen om panelen beter sig konstigt.
+
 ## Logga datakabeln
 
 Programmet i `src/datalog` skriver ut varje meddelande på datakabeln med tid, tid sedan förra, längd och innehåll. Det sänder aldrig på kabeln. Mät kabeln och koppla in spänningsdelaren först.
