@@ -6,14 +6,15 @@ Fjärrkontroll med feedback till en dieselvärmare från Jula.
 
 ## Mål
 
-- Starta, stoppa och ställa in värmaren på avstånd.
-- Se vad värmaren faktiskt gör: status, temperatur, spänning och felkoder.
+- Starta och stänga av värmaren på avstånd.
+- Se vad värmaren faktiskt gör: status, temperaturer, ström och spänning.
+- Få veta om en start misslyckas.
 
 ## Upplägg
 
 Två enheter som pratar med varandra på 433 MHz:
 
-- **Värmarenheten** mäter vad värmaren gör och skickar det till fjärrkontrollen. Hur den ska starta och stoppa värmaren är inte bestämt.
+- **Värmarenheten** sitter vid värmaren. Den mäter vad värmaren gör, skickar det till fjärrkontrollen och startar och stänger av värmaren genom att imitera originalkontrollen.
 - **Fjärrkontrollen** visar status på en OLED-skärm och skickar kommandon.
 
 Värmarens status räknas ut från mätningar, inte från datakabeln. Därför går värmarens egna felkoder inte att läsa.
@@ -27,6 +28,26 @@ Värmarens status räknas ut från mätningar, inte från datakabeln. Därför g
 | Låg ström, kallt avgasrör | Avstängd |
 
 Gränsvärdena bestäms genom att logga några riktiga starter och stopp.
+
+### Start och avstängning
+
+```
+Fjärrkontroll  --egen radiolänk-->  Värmarenhet  --imiterad originalkontroll-->  Värmare
+Fjärrkontroll  <--status----------  Värmarenhet  <--ström och temperatur-------  Värmare
+```
+
+1. Fjärrkontrollen skickar start eller stopp till värmarenheten.
+2. Värmarenheten kontrollerar värmarens status, så att den inte skickar start till en värmare som redan är igång.
+3. Den ställer om sin CC1101 och sänder samma signal som originalkontrollen.
+4. Den går tillbaka till den egna länken och följer ström och avgastemperatur för att se om värmaren reagerade.
+5. Fjärrkontrollen visar resultatet.
+
+- Samma CC1101 används till båda uppgifterna, men bara till en i taget.
+- Originalkontrollen och värmarens panel fungerar som vanligt. Därför utgår statusen alltid från mätningarna och inte från det senast skickade kommandot.
+- Använder originalkontrollen samma knapp för start och stopp får ett kommando aldrig upprepas utan att statusen har kontrollerats först.
+- Metoden förutsätter att originalkontrollens kod inte är rullande. Är den det behövs en annan lösning.
+
+Originalkontrollens kod och inspelningar av den ska inte läggas upp i projektet, eftersom de kan användas för att starta värmaren.
 
 ## Delar
 
@@ -108,15 +129,19 @@ pio device monitor --quiet | tee logs/start-1.csv
 2. Logga ström och temperaturer under några starter och stopp med värmarens vanliga styrning.
 3. Räkna ut status från loggarna.
 4. Få radiolänken att fungera åt båda hållen och visa status på fjärrkontrollen.
-5. Lägg till start och stopp när metoden är vald.
+5. Spela in originalkontrollen med RTL-SDR och ta reda på frekvens, modulering och kod.
+6. Imitera signalen med CC1101 och prova start och stopp på plats vid värmaren.
+7. Koppla ihop start och stopp med fjärrkontrollen och statusen.
 
 ## Att ta reda på
 
 - [ ] Värmarens modell och artikelnummer
 - [x] Värmaren har en egen fjärrkontroll på 433 MHz
-- [ ] Fjärrkontrollens exakta frekvens, modulering och kod (undersöks med RTL-SDR)
+- [ ] Originalkontrollens exakta frekvens, modulering och kod (undersöks med RTL-SDR)
 - [ ] Är koden för samma knapp likadan varje gång, eller rullande?
-- [ ] Hur ska start och stopp ske? CC1101 kan kanske härma fjärrkontrollen, om koden inte är rullande.
+- [x] Start och stopp sker genom att värmarenheten imiterar originalkontrollen
+- [ ] Har originalkontrollen skilda knappar eller samma knapp för start och stopp?
+- [ ] Vad ska värmarenheten göra om kontakten med fjärrkontrollen bryts när värmaren är igång?
 - [ ] Är shunten märkt 75 mV?
 - [x] Temperaturkortet är MAX6675
 - [ ] Önskad räckvidd
