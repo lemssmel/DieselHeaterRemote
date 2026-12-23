@@ -2,7 +2,7 @@
 
 Fjärrkontroll med feedback till en dieselvärmare från Jula.
 
-**Status:** planering, ingen kod än.
+**Status:** testprogram för sensorerna finns, inte provat på riktig hårdvara än.
 
 ## Mål
 
@@ -34,7 +34,7 @@ Gränsvärdena bestäms genom att logga några riktiga starter och stopp.
 | --- | --- | --- | --- |
 | ESP32-C3 SuperMini | 1 | 1 | |
 | CC1101 433 MHz med antenn | 1 | 1 | Endast 3,3 V |
-| MAX31855 eller MAX6675 | 1 | | Avgastemperatur |
+| MAX6675 | 1 | | Avgastemperatur, 0 till 1024 °C |
 | Termoelement typ K, isolerad spets | 1 | | Kontrollera om det finns |
 | DS18B20 | 1 | | Rums- eller utblåsluft |
 | 4,7 kΩ-motstånd | 1 | | Mellan DS18B20 data och 3,3 V |
@@ -55,9 +55,9 @@ Inte provat på riktig hårdvara. Jämför med märkningen på kortet.
 | --- | --- | --- |
 | 0 | I2C SDA (INA226) | Knapp Upp |
 | 1 | I2C SCL (INA226) | Knapp OK, kan väcka ur djupsömn |
-| 3 | MAX31855/MAX6675 CS | Batterispänning via spänningsdelare |
-| 4 | SPI SCK (CC1101 och MAX) | SPI SCK (CC1101) |
-| 5 | SPI MISO (CC1101 och MAX) | SPI MISO (CC1101) |
+| 3 | MAX6675 CS | Batterispänning via spänningsdelare |
+| 4 | SPI SCK (CC1101 och MAX6675) | SPI SCK (CC1101) |
+| 5 | SPI MISO (CC1101 och MAX6675) | SPI MISO (CC1101) |
 | 6 | SPI MOSI (CC1101) | SPI MOSI (CC1101) |
 | 7 | CC1101 CSN | CC1101 CSN |
 | 9 | | Knapp Ner, samma som BOOT-knappen |
@@ -78,6 +78,30 @@ Inte provat på riktig hårdvara. Jämför med märkningen på kortet.
 - Shunten skyddar inte mot överström. Behåll värmarens egen säkring.
 - Mata inte fjärrkontrollen från USB och batteri samtidigt utan att ha kontrollerat att det är säkert.
 
+## Testa sensorerna
+
+Programmet i `src/sensortest` läser alla sensorer en gång per sekund och skriver ut CSV. Det styr ingenting.
+
+```sh
+pio test -e native            # testar omräkningarna på datorn
+pio run -t upload             # bygger och laddar upp till ESP32-C3
+pio device monitor            # visar värdena
+```
+
+Spara en logg:
+
+```sh
+mkdir -p logs
+pio device monitor --quiet | tee logs/start-1.csv
+```
+
+- Prova först med bara USB och sensorerna, utan värmaren. Tomt fält betyder att sensorn inte svarar.
+- Mata ESP32 från **antingen** USB eller DC/DC-omvandlaren, inte båda.
+- När INA226 mäter på värmaren måste ESP32 och 12 V-batteriet ha gemensam jord.
+- Visar strömmen minus är shuntens mätledningar omkastade.
+- MAX6675 visar 0 även när det är kallare än 0 °C.
+- Hittas inte serieporten vid uppladdning: håll in BOOT, tryck på RESET och släpp BOOT.
+
 ## Plan
 
 1. Få igång varje sensor för sig på värmarenheten.
@@ -89,10 +113,12 @@ Inte provat på riktig hårdvara. Jämför med märkningen på kortet.
 ## Att ta reda på
 
 - [ ] Värmarens modell och artikelnummer
-- [ ] Har värmaren en egen fjärrkontroll, och är den på 433 MHz?
-- [ ] Hur ska start och stopp ske? Att härma fjärrkontrollen kräver att den inte använder rullande koder.
+- [x] Värmaren har en egen fjärrkontroll på 433 MHz
+- [ ] Fjärrkontrollens exakta frekvens, modulering och kod (undersöks med RTL-SDR)
+- [ ] Är koden för samma knapp likadan varje gång, eller rullande?
+- [ ] Hur ska start och stopp ske? CC1101 kan kanske härma fjärrkontrollen, om koden inte är rullande.
 - [ ] Är shunten märkt 75 mV?
-- [ ] Är temperaturkortet MAX31855 eller MAX6675?
+- [x] Temperaturkortet är MAX6675
 - [ ] Önskad räckvidd
 
 ## Säkerhet
