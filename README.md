@@ -224,7 +224,7 @@ Prova i terminalen, med en simulerad värmare:
 make -C sim run
 ```
 
-Piltangenterna och Enter är knapparna. Simulatorn använder den riktiga länken med en låtsasradio, och `k` lägger till störningar. Fönstret bör vara minst 128 tecken brett, annars ritas skärmen mindre.
+Piltangenterna och Enter är knapparna. Simulatorn använder den riktiga länken med en låtsasradio, och `k` lägger till störningar. Tangenterna för att störa värmaren visas i simulatorn. Fönstret bör vara minst 128 tecken brett, annars ritas skärmen mindre.
 
 Samma menyer på ESP32-C3 med OLED och knappar, också med simulerad värmare. Ingenting sänds:
 
@@ -247,6 +247,21 @@ Fjärrkontrollen frågar varannan sekund och värmarenheten svarar med sin statu
 Skyddet gäller bara den egna länken. Originalkontrollens fasta kod kan fortfarande spelas in och användas av andra, precis som förut, även när värmarenheten sänder den.
 
 Nyckeln ska ligga i `include/link_key.hpp`, som Git ignorerar. Den egna länken ska använda en annan frekvens än originalkontrollen, inom 433-bandet.
+
+## Värmarenhetens logik
+
+Koden finns i `lib/unit` och är testad mot en låtsasvärmare på datorn. Den är inte kopplad till sensorerna och radion än, och läser inte datakabeln.
+
+- **Status:** räknas ut från ström och avgastemperatur. Saknas ett mätvärde i fem sekunder blir statusen okänd.
+- **Misslyckad start** visas som fel. Då måste värmaren startas på plats innan fjärrstart fungerar igen. Det gäller även om någon avbryter en start från panelen.
+- **Tryck:** ett tryck sänds. Reagerar inte strömmen inom tre sekunder var skärmen släckt, och ett tryck till sänds. Aldrig fler än två per kommando.
+- **Efter ett kommando** är enheten upptagen i 20 sekunder, så att panelens skärm hinner släckas.
+
+Alla gränser finns i `Limits` i `lib/unit/unit.hpp` och är **preliminära**. De måste bestämmas från loggar av den riktiga värmaren. Störst osäkerhet:
+
+- Syns ett stopp på strömmen inom tre sekunder? Annars sänds ett andra tryck i onödan när skärmen redan var tänd.
+- Hur länge är panelens skärm tänd?
+- Hur mycket varierar strömmen vid normal drift?
 
 ## Testa sensorerna
 

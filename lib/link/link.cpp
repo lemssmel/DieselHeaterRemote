@@ -128,7 +128,7 @@ Result Remote::takeResult() {
     return result;
 }
 
-bool Heater::receive(const Packet &packet, const Status &status, uint32_t now, uint32_t random,
+bool Heater::receive(const Packet &packet, const Status &status, bool ready, uint32_t now, uint32_t random,
                      Packet &reply, Request &execute) {
     execute = Request::None;
     Result result = Result::None;
@@ -142,7 +142,7 @@ bool Heater::receive(const Packet &packet, const Status &status, uint32_t now, u
         const Request request = Request(r.u8());
         if (haveLast_ && token == lastToken_ && nonce == lastNonce_) {
             result = Result::Accepted; // Svaret kom bort. Utför inte igen.
-        } else if (haveToken_ && token == token_ && now - issuedAt_ < ExpireMs &&
+        } else if (ready && haveToken_ && token == token_ && now - issuedAt_ < ExpireMs &&
                    request != Request::None && request == model::allowed(status.heater)) {
             result = Result::Accepted;
             execute = request;

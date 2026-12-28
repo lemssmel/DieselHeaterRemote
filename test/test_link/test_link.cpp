@@ -26,10 +26,11 @@ struct Pair {
     radiolink::Heater heater{TestKey};
     Packet question, answer;
     Request execute = Request::None;
+    bool ready = true;
 
     bool ask(uint32_t now) { return remote.transmit(now, rnd(), question); }
     bool reply(State state, uint32_t now) {
-        return heater.receive(question, status(state), now, rnd(), answer, execute);
+        return heater.receive(question, status(state), ready, now, rnd(), answer, execute);
     }
     void contact(State state, uint32_t now) {
         TEST_ASSERT_TRUE(ask(now));
@@ -52,7 +53,7 @@ void test_status_values() {
     model::Status s = status(State::Running);
     s.airC = -10.5f; s.exhaustC = 1023.75f; s.volts = 12.64f;
     TEST_ASSERT_TRUE(p.ask(0));
-    TEST_ASSERT_TRUE(p.heater.receive(p.question, s, 0, rnd(), p.answer, p.execute));
+    TEST_ASSERT_TRUE(p.heater.receive(p.question, s, true, 0, rnd(), p.answer, p.execute));
     TEST_ASSERT_TRUE(p.answer.size <= Packet::Capacity);
     p.remote.receive(p.answer, 40);
     const model::Status &r = p.remote.status();
@@ -89,6 +90,18 @@ void test_wrong_state_is_rejected() {
     p.remote.command(Request::Start, 10);
     p.ask(10);
     TEST_ASSERT_TRUE(p.reply(State::Starting, 10)); // Startad från panelen
+    TEST_ASSERT_TRUE(p.execute == Request::None);
+    p.remote.receive(p.answer, 10);
+    RESULT(Rejected, p.remote);
+}
+
+void test_busy_is_rejected() {
+    Pair p;
+    p.contact(State::Off, 0);
+    p.ready = false;
+    p.remote.command(Request::Start, 10);
+    p.ask(10);
+    TEST_ASSERT_TRUE(p.reply(State::Off, 10));
     TEST_ASSERT_TRUE(p.execute == Request::None);
     p.remote.receive(p.answer, 10);
     RESULT(Rejected, p.remote);
@@ -209,6 +222,7 @@ int main() {
     RUN_TEST(test_status_values);
     RUN_TEST(test_lost_answer_executes_once);
     RUN_TEST(test_wrong_state_is_rejected);
+    RUN_TEST(test_busy_is_rejected);
     RUN_TEST(test_replay_does_nothing);
     RUN_TEST(test_delayed_command_expires);
     RUN_TEST(test_no_answer);

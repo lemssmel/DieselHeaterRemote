@@ -75,7 +75,8 @@ public:
     explicit Heater(const Key &key) : key_(key) {}
 
     // Sant när reply ska sändas. execute är kommandot som ska utföras, oftast None.
-    bool receive(const Packet &packet, const model::Status &status, uint32_t now, uint32_t random,
+    // ready är falskt medan ett tidigare kommando pågår, och då avvisas nya.
+    bool receive(const Packet &packet, const model::Status &status, bool ready, uint32_t now, uint32_t random,
                  Packet &reply, model::Request &execute);
 
 private:

@@ -11,9 +11,10 @@
 #include <termios.h>
 #include <unistd.h>
 
-#include "demo_heater.hpp"
+#include "fake_heater.hpp"
 #include "link.hpp"
 #include "screen.hpp"
+#include "unit.hpp"
 
 namespace {
 volatile sig_atomic_t stopped = 0;
@@ -32,7 +33,7 @@ std::string terminal(u8g2_t &display) {
     winsize size{};
     ioctl(STDOUT_FILENO, TIOCGWINSZ, &size);
     std::string out = "\x1b[H";
-    if (size.ws_col >= 128 && size.ws_row >= 36) { // Halva block, två punkter per tecken
+    if (size.ws_col >= 128 && size.ws_row >= 37) { // Halva block, två punkter per tecken
         for (int y = 0; y < 64; y += 2) {
             for (int x = 0; x < 128; ++x) {
                 const bool a = pixel(display, x, y), b = pixel(display, x, y + 1);
@@ -83,12 +84,14 @@ int interactive() {
     u8g2_t display;
     setup(display);
     ui::Ui menu;
-    DemoHeater heater;
+    FakeHeater heater;
+    unit::Unit logic;
+    unsigned presses = 0;
     // Samma länk som ska användas i enheterna, med en låtsasradio som kan tappa meddelanden.
     radiolink::Key key{};
     for (uint8_t &b : key.bytes) b = uint8_t(random() | 1);
     radiolink::Remote remote(key);
-    radiolink::Heater unit(key);
+    radiolink::Heater base(key);
     int loss = 0;
     unsigned sent = 0, lost = 0;
     srandom(unsigned(time(nullptr)));
@@ -101,7 +104,20 @@ int interactive() {
     const uint32_t start = clockMs();
     while (!stopped) {
         const uint32_t now = clockMs() - start;
-        const ui::Status actual = heater.status(now);
+        heater.advance(now);
+        unit::Sample sample;
+        sample.amps = heater.amps();
+        sample.exhaustC = heater.exhaustC;
+        if (logic.update(sample, now)) { // ON/OFF sänds som från originalkontrollen
+            ++presses;
+            heater.press(now);
+        }
+        ui::Status actual;
+        actual.heater = logic.state();
+        actual.airC = heater.airC;
+        actual.exhaustC = heater.exhaustC;
+        actual.volts = heater.volts();
+        actual.amps = heater.amps();
         char in[16];
         const ssize_t n = read(STDIN_FILENO, in, sizeof in);
         for (ssize_t i = 0; i < n; ++i) {
@@ -114,9 +130,9 @@ int interactive() {
             switch (in[i]) {
             case '\n': case '\r': case ' ': menu.press(ui::Button::Ok, now); break;
             case 'k': loss = loss == 0 ? 50 : loss == 50 ? 100 : 0; break;
-            case 'i': heater.ignore = !heater.ignore; break;
-            case 'f': heater.fault(now); break;
-            case 'a': heater.reset(now); break;
+            case 'i': heater.deaf = !heater.deaf; break;
+            case 'f': heater.lights = !heater.lights; break;
+            case 'p': heater.press(now); break;
             case 'q': stopped = 1; break;
             }
         }
@@ -125,8 +141,8 @@ int interactive() {
         radiolink::Packet question, answer;
         if (remote.transmit(now, uint32_t(random()), question) && arrives()) {
             ui::Request execute;
-            if (unit.receive(question, actual, now, uint32_t(random()), answer, execute)) {
-                heater.request(execute, now);
+            if (base.receive(question, actual, logic.ready(), now, uint32_t(random()), answer, execute)) {
+                logic.request(execute, now);
                 if (arrives()) remote.receive(answer, now);
             }
         }
@@ -136,8 +152,11 @@ int interactive() {
         std::string out = terminal(display);
         out += "\x1b[K\r\nPil upp/ner och Enter = knapparna   q = avsluta\x1b[K\r\n";
         out += "Radio: " + std::to_string(sent) + " meddelanden, " + std::to_string(lost) + " tappade\x1b[K\r\n";
-        out += "k = störning " + std::to_string(loss) + " %   i = värmaren " +
-               (heater.ignore ? "SVARAR INTE" : "svarar") + "   f = fel   a = återställ\x1b[K\x1b[J";
+        static const char *const states[] = {"avstängd", "startar", "igång", "kyler ner"};
+        out += "Värmaren: " + std::string(states[int(heater.state())]) + ", panelens skärm " +
+               (heater.screenOn(now) ? "tänd" : "släckt") + ", ON/OFF sänt " + std::to_string(presses) + " gånger\x1b[K\r\n";
+        out += "k = störning " + std::to_string(loss) + " %   i = värmaren " + (heater.deaf ? "HÖR INTE" : "hör") +
+               "   f = " + (heater.lights ? "tänder" : "TÄNDER INTE") + "   p = tryck på panelen\x1b[K\x1b[J";
         fwrite(out.data(), 1, out.size(), stdout);
         fflush(stdout);
         usleep(50000);
