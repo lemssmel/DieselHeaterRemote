@@ -1,2 +1,7 @@
 .pio/
 logs/
+
+# Originalkontrollens koder och inspelningar. Med dem kan någon annan styra värmaren.
+private/
+include/heater_codes.hpp
+*.cu8

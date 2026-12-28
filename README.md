@@ -2,7 +2,7 @@
 
 Fjärrkontroll med feedback till en dieselvärmare från Jula.
 
-**Status:** testprogram för sensorerna finns, inte provat på riktig hårdvara än.
+**Status:** originalkontrollens signal är inspelad och tolkad. Loggprogrammet har startats på en ESP32-C3. Sensorerna, datakabeln och radiosändningen är inte provade på riktig hårdvara än.
 
 ## Mål
 
@@ -168,6 +168,46 @@ Inte provat på riktig hårdvara. Jämför med märkningen på kortet.
 - Shunten skyddar inte mot överström. Behåll värmarens egen säkring.
 - Mata inte fjärrkontrollen från USB och batteri samtidigt utan att ha kontrollerat att det är säkert.
 
+## Originalkontrollens signal
+
+Uppmätt med RTL-SDR och avkodad med `rtl_433`:
+
+| Egenskap | Värde |
+| --- | --- |
+| Frekvens och modulering | 433,92 MHz, OOK |
+| Kodning | Pulslängd, 33 bitar per ram |
+| 1 och 0 | Kort puls cirka 256 µs, lång puls cirka 747 µs |
+| Bitperiod | Cirka 1000 µs |
+| Paus mellan ramar | Cirka 7186 µs, cirka 39,4 ms från start till start |
+| Knappar | ON/OFF, M, UP och DOWN med var sin kod |
+
+Koden verkar vara **fast**, inte rullande: M har samma kod i två inspelningar med åtta minuters mellanrum, och alla hela ramar för UP och DOWN är likadana. ON/OFF har bara en hel ram inspelad och behöver spelas in igen. Ramarna upprepas troligen så länge knappen hålls in.
+
+Koderna finns bara i `include/heater_codes.hpp` och inspelningarna i `private/`. Båda ignoreras av Git och ska inte delas. I en ny kopia av projektet kopierar du `include/heater_codes.example.hpp` till `include/heater_codes.hpp` och fyller i koderna.
+
+Spela in fler tryck, på avstånd från värmaren:
+
+```sh
+mkdir -p private/recordings/onoff && cd private/recordings/onoff
+rtl_433 -f 433.92M -s 1000k -S all      # avsluta med Ctrl+C
+cd ../../..
+python3 tools/frames.py private/recordings/onoff/*.cu8
+```
+
+## Prova radiosändaren
+
+Programmet i `src/radiotest` imiterar originalkontrollen med CC1101. Sändningen är avstängd från start, slås på med `t` och stängs av igen efter en minut. Effekten är låg, -10 dBm. Inte provat på riktig hårdvara.
+
+```sh
+pio run -e radiotest -t upload
+pio device monitor -e radiotest
+```
+
+1. Koppla CC1101 enligt pinntabellen, med 3,3 V, och skruva på antennen.
+2. Kontrollera att programmet hittar CC1101.
+3. Spela in den egna sändningen med RTL-SDR på avstånd från värmaren och jämför med originalet med `tools/frames.py`.
+4. Prova därefter på plats vid värmaren.
+
 ## Testa sensorerna
 
 Programmet i `src/sensortest` läser alla sensorer en gång per sekund och skriver ut CSV. Det styr ingenting.
@@ -272,8 +312,10 @@ pio device monitor -e datalog --quiet | tee logs/data-1.csv
 
 - [ ] Värmarens modell och artikelnummer
 - [x] Värmaren har en egen fjärrkontroll på 433 MHz
-- [ ] Originalkontrollens exakta frekvens, modulering och kod (undersöks med RTL-SDR)
-- [ ] Är koden för samma knapp likadan varje gång, eller rullande?
+- [x] Originalkontrollens frekvens, modulering och kod
+- [x] Koden verkar vara fast
+- [ ] Bekräfta koden för ON/OFF med fler inspelningar
+- [ ] Hur många ramar sänds vid ett kort tryck?
 - [ ] Ska start och stopp gå via datakabeln eller genom att imitera originalkontrollen?
 - [x] Originalkontrollen har samma knapp för start och stopp
 - [x] Ett kort tryck väcker skärmen, ett till startar eller stänger av
