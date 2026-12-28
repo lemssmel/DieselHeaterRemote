@@ -256,8 +256,10 @@ The code is in `lib/unit` and has been tested against a pretend heater on a comp
 - **A failed start** is shown as a fault. The heater must then be started on site before remote start works again. This also applies if someone cancels a start from the panel.
 - **Presses:** one press is sent. If the current does not react within three seconds, the screen was off, and another press is sent. Never more than two per command.
 - **After a command** the unit is busy for 20 seconds, so that the panel's screen has time to turn off.
+- **Lost contact:** a heater started with the remote keeps running for two hours without contact and is then turned off normally, with cooling. Contact within that time restarts the two hours. If the heater does not react to the stop, it is tried again every ten minutes. If the state is unknown, nothing is sent. A heater started from its own panel or the original remote is left alone, and so is one that was already running when the heater unit restarted.
+- **To do in the remote:** it must keep contacting the heater unit now and then while its display is off. Otherwise a sleeping remote counts as lost contact.
 
-All limits are in `Limits` in `lib/unit/unit.hpp` and are **preliminary**. They must be set from logs of the real heater. The biggest uncertainties:
+All limits are in `Limits` in `lib/unit/unit.hpp` and, except for the two hours, are **preliminary**. They must be set from logs of the real heater. The biggest uncertainties:
 
 - Does a stop show in the current within three seconds? Otherwise an unnecessary second press is sent when the screen was already on.
 - How long does the panel's screen stay on?
@@ -380,7 +382,7 @@ pio device monitor -e datalog --quiet | tee logs/data-1.csv
 - [ ] How quickly do start and stop show in the current?
 - [ ] Does the current show when the screen turns on?
 - [ ] What does the current look like at shutdown? The glow plug may run then too and look like a start.
-- [ ] What should the heater unit do if contact with the remote is lost while the heater is running?
+- [x] If contact with the remote is lost while the heater is running, it continues for two hours and is then turned off
 - [ ] Which wires go to the panel, and which one is data?
 - [ ] The data line's voltage and speed
 - [ ] Does the data line show the state, error codes and whether the screen is awake?
