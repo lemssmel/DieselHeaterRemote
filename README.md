@@ -170,7 +170,7 @@ Inte provat på riktig hårdvara. Jämför med märkningen på kortet.
 
 ## Originalkontrollens signal
 
-Uppmätt med RTL-SDR och avkodad med `rtl_433`:
+Uppmätt med RTL-SDR och avkodad med `rtl_433` och `tools/frames.py`:
 
 | Egenskap | Värde |
 | --- | --- |
@@ -181,7 +181,7 @@ Uppmätt med RTL-SDR och avkodad med `rtl_433`:
 | Paus mellan ramar | Cirka 7186 µs, cirka 39,4 ms från start till start |
 | Knappar | ON/OFF, M, UP och DOWN med var sin kod |
 
-Koden verkar vara **fast**, inte rullande: M har samma kod i två inspelningar med åtta minuters mellanrum, och alla hela ramar för UP och DOWN är likadana. ON/OFF har bara en hel ram inspelad och behöver spelas in igen. Ramarna upprepas troligen så länge knappen hålls in.
+Koden är **fast** i alla inspelningar, inte rullande: ON/OFF och M har samma kod vid olika tillfällen, och ingen hel ram avviker för någon av knapparna. Ett kort tryck ger 3-4 ramar, ett längre ger fler. Sista ramen kan vara avbruten.
 
 Koderna finns bara i `include/heater_codes.hpp` och inspelningarna i `private/`. Båda ignoreras av Git och ska inte delas. I en ny kopia av projektet kopierar du `include/heater_codes.example.hpp` till `include/heater_codes.hpp` och fyller i koderna.
 
@@ -313,9 +313,9 @@ pio device monitor -e datalog --quiet | tee logs/data-1.csv
 - [ ] Värmarens modell och artikelnummer
 - [x] Värmaren har en egen fjärrkontroll på 433 MHz
 - [x] Originalkontrollens frekvens, modulering och kod
-- [x] Koden verkar vara fast
-- [ ] Bekräfta koden för ON/OFF med fler inspelningar
-- [ ] Hur många ramar sänds vid ett kort tryck?
+- [x] Koden är fast
+- [x] Koden för ON/OFF är bekräftad
+- [x] Ett kort tryck ger 3-4 ramar
 - [ ] Ska start och stopp gå via datakabeln eller genom att imitera originalkontrollen?
 - [x] Originalkontrollen har samma knapp för start och stopp
 - [x] Ett kort tryck väcker skärmen, ett till startar eller stänger av

@@ -12,7 +12,7 @@ constexpr uint32_t ShortPulseUs = 256;
 constexpr uint32_t LongPulseUs = 747;
 constexpr uint32_t BitPeriodUs = 1000;
 constexpr uint32_t FrameGapUs = 7186;
-constexpr unsigned FrameRepeats = 7; // Antalet vid ett kort tryck är inte fastställt.
+constexpr unsigned FrameRepeats = 7; // Ett kort tryck är 3-4 ramar, ett längre fler.
 
 struct Pulse {
     uint32_t onUs, offUs;
