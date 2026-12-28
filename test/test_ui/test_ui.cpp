@@ -1,0 +1,142 @@
+#include "ui.hpp"
+#include <initializer_list>
+#include <unity.h>
+
+using namespace ui;
+
+void setUp() {}
+void tearDown() {}
+
+static void status(Ui &menu, Heater heater, uint32_t now) {
+    Status s;
+    s.received = true;
+    s.receivedMs = now;
+    s.heater = heater;
+    menu.setStatus(s);
+    menu.update(now);
+}
+#define SCREEN(expected, menu) TEST_ASSERT_TRUE(menu.screen() == Screen::expected)
+#define REQUEST(expected, menu) TEST_ASSERT_TRUE(menu.takeRequest() == Request::expected)
+
+void test_start_needs_yes() {
+    Ui menu;
+    status(menu, Heater::Off, 0);
+    menu.press(Button::Ok, 10);
+    SCREEN(Confirm, menu);
+    TEST_ASSERT_FALSE(menu.yesSelected());
+    menu.press(Button::Ok, 20); // Nej är förvalt
+    SCREEN(Status, menu);
+    REQUEST(None, menu);
+
+    menu.press(Button::Ok, 30);
+    menu.press(Button::Up, 40);
+    menu.press(Button::Ok, 50);
+    SCREEN(Waiting, menu);
+    REQUEST(Start, menu);
+    REQUEST(None, menu); // Bara en gång
+    menu.press(Button::Ok, 60);
+    menu.press(Button::Ok, 70);
+    REQUEST(None, menu);
+    status(menu, Heater::Starting, 1000);
+    SCREEN(Status, menu);
+}
+
+void test_stop() {
+    for (Heater heater : {Heater::Starting, Heater::Running}) {
+        Ui menu;
+        status(menu, heater, 0);
+        menu.press(Button::Ok, 10);
+        menu.press(Button::Ok, 20);
+        REQUEST(Stop, menu);
+        status(menu, Heater::Cooling, 1000);
+        SCREEN(Status, menu);
+    }
+}
+
+void test_no_command_when_state_does_not_allow_it() {
+    for (Heater heater : {Heater::Unknown, Heater::Cooling, Heater::Fault}) {
+        Ui menu;
+        status(menu, Heater::Off, 0);
+        status(menu, heater, 1);
+        if (menu.screen() == Screen::Message) menu.press(Button::Ok, 5);
+        menu.press(Button::Ok, 10);
+        SCREEN(Message, menu);
+        menu.press(Button::Up, 20);
+        menu.press(Button::Down, 30);
+        REQUEST(None, menu);
+    }
+}
+
+void test_old_status_is_unknown() {
+    Ui menu;
+    status(menu, Heater::Off, 0);
+    menu.press(Button::Ok, Ui::ContactMs - 10);
+    menu.press(Button::Up, Ui::ContactMs - 5);
+    menu.press(Button::Ok, Ui::ContactMs); // Kontakten bryts innan frågan besvaras
+    REQUEST(None, menu);
+    TEST_ASSERT_TRUE(menu.heater(Ui::ContactMs) == Heater::Unknown);
+}
+
+void test_state_change_cancels_question() {
+    Ui menu;
+    status(menu, Heater::Off, 0);
+    menu.press(Button::Ok, 10);
+    menu.press(Button::Up, 20);
+    status(menu, Heater::Starting, 30); // Startad från panelen
+    SCREEN(Status, menu);
+    REQUEST(None, menu);
+}
+
+void test_no_reaction() {
+    Ui menu;
+    status(menu, Heater::Off, 0);
+    menu.press(Button::Ok, 10);
+    menu.press(Button::Up, 10);
+    menu.press(Button::Ok, 10);
+    REQUEST(Start, menu);
+    status(menu, Heater::Off, 10 + Ui::ReactionMs - 1);
+    SCREEN(Waiting, menu);
+    status(menu, Heater::Off, 10 + Ui::ReactionMs);
+    SCREEN(Message, menu);
+    TEST_ASSERT_TRUE(menu.message() == Message::NoReaction);
+    REQUEST(None, menu); // Inget nytt försök av sig själv
+}
+
+void test_sleep_and_wake() {
+    Ui menu;
+    status(menu, Heater::Off, 0);
+    status(menu, Heater::Off, Ui::SleepMs);
+    SCREEN(Asleep, menu);
+    menu.press(Button::Ok, Ui::SleepMs + 10); // Tänder bara
+    SCREEN(Status, menu);
+    status(menu, Heater::Off, 2 * Ui::SleepMs + 10);
+    SCREEN(Asleep, menu);
+    status(menu, Heater::Fault, 2 * Ui::SleepMs + 20); // Ett fel väcker skärmen
+    SCREEN(Message, menu);
+}
+
+void test_pages_and_clock_wrap() {
+    Ui menu;
+    const uint32_t late = 0xFFFFFFF0u;
+    menu.press(Button::Up, late);
+    menu.press(Button::Ok, late);
+    status(menu, Heater::Off, late);
+    menu.press(Button::Up, late);
+    SCREEN(Status, menu);
+    menu.press(Button::Down, 5);
+    SCREEN(Values, menu);
+    TEST_ASSERT_TRUE(menu.contact(100));
+}
+
+int main() {
+    UNITY_BEGIN();
+    RUN_TEST(test_start_needs_yes);
+    RUN_TEST(test_stop);
+    RUN_TEST(test_no_command_when_state_does_not_allow_it);
+    RUN_TEST(test_old_status_is_unknown);
+    RUN_TEST(test_state_change_cancels_question);
+    RUN_TEST(test_no_reaction);
+    RUN_TEST(test_sleep_and_wake);
+    RUN_TEST(test_pages_and_clock_wrap);
+    return UNITY_END();
+}

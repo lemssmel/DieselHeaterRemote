@@ -1,0 +1,168 @@
+// Fjärrkontrollens skärm i terminalen. Samma menyer och ritkod som i ESP32.
+// sim --shots MAPP sparar exempelbilder i stället.
+#include <csignal>
+#include <cstdio>
+#include <cstring>
+#include <ctime>
+#include <functional>
+#include <string>
+#include <sys/ioctl.h>
+#include <termios.h>
+#include <unistd.h>
+
+#include "demo_heater.hpp"
+#include "screen.hpp"
+
+namespace {
+volatile sig_atomic_t stopped = 0;
+
+uint8_t none(u8x8_t *, uint8_t, uint8_t, void *) { return 1; }
+
+void setup(u8g2_t &display) {
+    u8g2_Setup_ssd1306_128x64_noname_f(&display, U8G2_R0, none, none);
+}
+
+bool pixel(u8g2_t &display, int x, int y) {
+    return u8g2_GetBufferPtr(&display)[x + y / 8 * 128] >> (y & 7) & 1;
+}
+
+std::string terminal(u8g2_t &display) {
+    winsize size{};
+    ioctl(STDOUT_FILENO, TIOCGWINSZ, &size);
+    std::string out = "\x1b[H";
+    if (size.ws_col >= 128 && size.ws_row >= 36) { // Halva block, två punkter per tecken
+        for (int y = 0; y < 64; y += 2) {
+            for (int x = 0; x < 128; ++x) {
+                const bool a = pixel(display, x, y), b = pixel(display, x, y + 1);
+                out += a && b ? "█" : a ? "▀" : b ? "▄" : " ";
+            }
+            out += "\x1b[K\r\n";
+        }
+    } else { // Punktskrift, åtta punkter per tecken
+        static const int dots[4][2] = {{0x01, 0x08}, {0x02, 0x10}, {0x04, 0x20}, {0x40, 0x80}};
+        for (int y = 0; y < 64; y += 4) {
+            for (int x = 0; x < 128; x += 2) {
+                int code = 0;
+                for (int r = 0; r < 4; ++r)
+                    for (int c = 0; c < 2; ++c)
+                        if (pixel(display, x + c, y + r)) code |= dots[r][c];
+                out += char(0xE2);
+                out += char(0xA0 | code >> 6);
+                out += char(0x80 | (code & 0x3F));
+            }
+            out += "\x1b[K\r\n";
+        }
+    }
+    return out;
+}
+
+uint32_t clockMs() {
+    timespec t{};
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return uint32_t(t.tv_sec * 1000 + t.tv_nsec / 1000000);
+}
+
+int interactive() {
+    if (!isatty(STDIN_FILENO)) {
+        fprintf(stderr, "Kör simulatorn i en terminal.\n");
+        return 1;
+    }
+    termios saved{};
+    tcgetattr(STDIN_FILENO, &saved);
+    termios raw = saved;
+    raw.c_lflag &= ~(ICANON | ECHO);
+    raw.c_cc[VMIN] = 0;
+    raw.c_cc[VTIME] = 0;
+    tcsetattr(STDIN_FILENO, TCSANOW, &raw);
+    signal(SIGINT, [](int) { stopped = 1; });
+    signal(SIGTERM, [](int) { stopped = 1; });
+    printf("\x1b[?1049h\x1b[?25l");
+
+    u8g2_t display;
+    setup(display);
+    ui::Ui menu;
+    DemoHeater heater;
+    bool contact = true;
+    const uint32_t start = clockMs();
+    while (!stopped) {
+        const uint32_t now = clockMs() - start;
+        if (contact) menu.setStatus(heater.status(now));
+        char in[16];
+        const ssize_t n = read(STDIN_FILENO, in, sizeof in);
+        for (ssize_t i = 0; i < n; ++i) {
+            if (in[i] == 27 && i + 2 < n && in[i + 1] == '[') {
+                i += 2;
+                if (in[i] == 'A') menu.press(ui::Button::Up, now);
+                if (in[i] == 'B') menu.press(ui::Button::Down, now);
+                continue;
+            }
+            switch (in[i]) {
+            case '\n': case '\r': case ' ': menu.press(ui::Button::Ok, now); break;
+            case 'k': contact = !contact; break;
+            case 'i': heater.ignore = !heater.ignore; break;
+            case 'f': heater.fault(now); break;
+            case 'a': heater.reset(now); break;
+            case 'q': stopped = 1; break;
+            }
+        }
+        menu.update(now);
+        heater.request(menu.takeRequest(), now);
+        drawScreen(&display, menu, 72, true, now);
+        std::string out = terminal(display);
+        out += "\x1b[K\r\nPil upp/ner och Enter = knapparna   q = avsluta\x1b[K\r\n";
+        out += "k = radiokontakt " + std::string(contact ? "på" : "AV") + "   i = värmaren " +
+               (heater.ignore ? "SVARAR INTE" : "svarar") + "   f = fel   a = återställ\x1b[K\x1b[J";
+        fwrite(out.data(), 1, out.size(), stdout);
+        fflush(stdout);
+        usleep(50000);
+    }
+    printf("\x1b[?25h\x1b[?1049l");
+    tcsetattr(STDIN_FILENO, TCSANOW, &saved);
+    return 0;
+}
+
+int shots(const std::string &folder) {
+    using namespace ui;
+    u8g2_t display;
+    setup(display);
+    auto status = [](Heater heater, float air, float exhaust, float volts, float amps) {
+        Status s;
+        s.received = true;
+        s.heater = heater;
+        s.airC = air; s.exhaustC = exhaust; s.volts = volts; s.amps = amps;
+        return s;
+    };
+    const Status off = status(Heater::Off, 7.5f, 8, 12.8f, 0), run = status(Heater::Running, 21.5f, 184, 12.6f, 1.4f),
+                 cool = status(Heater::Cooling, -10.5f, 96, 12.6f, 2.1f), bad = status(Heater::Fault, 7, 9, 11.2f, 0);
+    auto save = [&](const char *name, const Status &s, bool demo, const std::function<void(Ui &)> &steps, uint32_t now) {
+        Ui menu;
+        menu.setStatus(s);
+        steps(menu);
+        menu.update(now);
+        drawScreen(&display, menu, 72, demo, now);
+        FILE *file = fopen((folder + "/" + name + ".pbm").c_str(), "wb");
+        if (!file) return false;
+        fprintf(file, "P1\n128 64\n");
+        for (int y = 0; y < 64; ++y)
+            for (int x = 0; x < 128; ++x) fputs(pixel(display, x, y) ? "1\n" : "0\n", file);
+        return fclose(file) == 0;
+    };
+    auto ok = [](Ui &m) { m.press(Button::Ok, 0); };
+    auto nothing = [](Ui &) {};
+    auto send = [](Ui &m) { m.press(Button::Ok, 0); m.press(Button::Up, 0); m.press(Button::Ok, 0); };
+    const bool saved =
+        save("01-avstangd", off, false, nothing, 0) & save("02-fraga-start", off, false, ok, 0) &
+        save("03-vantar", off, false, send, 500) & save("04-igang", run, false, nothing, 0) &
+        save("05-matvarden", run, false, [](Ui &m) { m.press(Button::Down, 0); }, 0) &
+        save("06-fraga-stopp", run, false, ok, 0) & save("07-kyler", cool, true, nothing, 0) &
+        save("08-kyler-vanta", cool, false, ok, 0) & save("09-ingen-reaktion", off, false, send, Ui::ReactionMs) &
+        save("10-ingen-kontakt", Status(), false, nothing, 0) & save("11-nar-inte", Status(), true, ok, 0) &
+        save("12-fel", bad, false, nothing, 0);
+    return saved ? 0 : 1;
+}
+} // namespace
+
+int main(int argc, char **argv) {
+    if (argc == 3 && !strcmp(argv[1], "--shots")) return shots(argv[2]);
+    return interactive();
+}

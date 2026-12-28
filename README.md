@@ -2,7 +2,7 @@
 
 Fjärrkontroll med feedback till en dieselvärmare från Jula.
 
-**Status:** originalkontrollens signal är inspelad och tolkad. Loggprogrammet har startats på en ESP32-C3. Sensorerna, datakabeln och radiosändningen är inte provade på riktig hårdvara än.
+**Status:** originalkontrollens signal är inspelad och tolkad. Fjärrkontrollens menyer fungerar i en simulator. Loggprogrammet har startats på en ESP32-C3. Skärmen, sensorerna, datakabeln och radiosändningen är inte provade på riktig hårdvara än.
 
 ## Mål
 
@@ -207,6 +207,31 @@ pio device monitor -e radiotest
 2. Kontrollera att programmet hittar CC1101.
 3. Spela in den egna sändningen med RTL-SDR på avstånd från värmaren och jämför med originalet med `tools/frames.py`.
 4. Prova därefter på plats vid värmaren.
+
+## Fjärrkontrollens menyer
+
+![Fjärrkontrollens skärmbilder](docs/skarmar.png)
+
+- **Upp/Ner** växlar mellan status och mätvärden, och mellan Ja och Nej i frågor.
+- **OK** frågar om värmaren ska startas eller stängas av. Bara det som passar värmarens status går att välja. Nej är förvalt vid start och Ja vid stopp.
+- Skärmen släcks efter 30 sekunder. Första trycket tänder den bara. Ett nytt fel tänder den också.
+- Rapporter äldre än 15 sekunder räknas inte. Då visas *Okänd* och inget kan sändas.
+- Reagerar inte värmaren inom 45 sekunder visas *Ingen reaktion*. Kommandot upprepas aldrig automatiskt. Tiden är preliminär.
+
+Prova i terminalen, med en simulerad värmare:
+
+```sh
+make -C sim run
+```
+
+Piltangenterna och Enter är knapparna. Fönstret bör vara minst 128 tecken brett, annars ritas skärmen mindre.
+
+Samma menyer på ESP32-C3 med OLED och knappar, också med simulerad värmare. Ingenting sänds:
+
+```sh
+pio run -e remote -t upload
+pio device monitor -e remote            # u, n och o fungerar som knapparna
+```
 
 ## Testa sensorerna
 
