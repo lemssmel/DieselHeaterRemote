@@ -5,3 +5,4 @@ logs/
 private/
 include/heater_codes.hpp
 *.cu8
+include/link_key.hpp

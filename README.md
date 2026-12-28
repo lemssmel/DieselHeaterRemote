@@ -224,7 +224,7 @@ Prova i terminalen, med en simulerad värmare:
 make -C sim run
 ```
 
-Piltangenterna och Enter är knapparna. Fönstret bör vara minst 128 tecken brett, annars ritas skärmen mindre.
+Piltangenterna och Enter är knapparna. Simulatorn använder den riktiga länken med en låtsasradio, och `k` lägger till störningar. Fönstret bör vara minst 128 tecken brett, annars ritas skärmen mindre.
 
 Samma menyer på ESP32-C3 med OLED och knappar, också med simulerad värmare. Ingenting sänds:
 
@@ -232,6 +232,21 @@ Samma menyer på ESP32-C3 med OLED och knappar, också med simulerad värmare. I
 pio run -e remote -t upload
 pio device monitor -e remote            # u, n och o fungerar som knapparna
 ```
+
+## Länken mellan enheterna
+
+Koden finns i `lib/link` och är testad på datorn, men inte kopplad till CC1101 än.
+
+Fjärrkontrollen frågar varannan sekund och värmarenheten svarar med sin status. Kommandon skickas på samma sätt och svaret talar om ifall de togs emot.
+
+- **Signerat:** varje meddelande har en signatur (SipHash-2-4) med en nyckel som bara de två enheterna har. Andra sändare kan inte ge kommandon. Innehållet är signerat men inte hemligt.
+- **Går inte att spela upp igen:** ett kommando måste innehålla en engångsbiljett från värmarenhetens senaste svar. Den byts efter varje utfört kommando och gäller högst 20 sekunder.
+- **Utförs högst en gång:** tappas svaret sänds samma kommando igen, upp till fem gånger, men värmarenheten utför det bara en gång.
+- **Rätt läge:** värmarenheten kontrollerar själv att start eller stopp passar värmarens status.
+
+Skyddet gäller bara den egna länken. Originalkontrollens fasta kod kan fortfarande spelas in och användas av andra, precis som förut, även när värmarenheten sänder den.
+
+Nyckeln ska ligga i `include/link_key.hpp`, som Git ignorerar. Den egna länken ska använda en annan frekvens än originalkontrollen, inom 433-bandet.
 
 ## Testa sensorerna
 

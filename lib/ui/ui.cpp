@@ -2,20 +2,9 @@
 
 namespace ui {
 
-// Originalkontrollen har samma knapp för start och stopp. Därför får bara det kommando väljas
-// som passar värmarens status.
-Request Ui::allowed(Heater heater) {
-    switch (heater) {
-    case Heater::Off: return Request::Start;
-    case Heater::Starting:
-    case Heater::Running: return Request::Stop;
-    default: return Request::None;
-    }
-}
-
 void Ui::choose(uint32_t now) {
     const Heater state = heater(now);
-    pending_ = allowed(state);
+    pending_ = model::allowed(state);
     if (pending_ != Request::None) {
         yes_ = pending_ == Request::Stop; // En start ska vara ett medvetet val.
         screen_ = Screen::Confirm;
@@ -65,7 +54,7 @@ void Ui::update(uint32_t now) {
     const Heater state = heater(now);
 
     // Statusen kan ändras medan frågan visas, till exempel från värmarens egen panel.
-    if (screen_ == Screen::Confirm && allowed(state) != pending_) screen_ = Screen::Status;
+    if (screen_ == Screen::Confirm && model::allowed(state) != pending_) screen_ = Screen::Status;
 
     if (screen_ == Screen::Waiting) {
         const bool done = pending_ == Request::Start
@@ -89,6 +78,12 @@ void Ui::update(uint32_t now) {
 
     if (screen_ != Screen::Waiting && screen_ != Screen::Asleep && now - lastPress_ >= SleepMs)
         screen_ = Screen::Asleep;
+}
+
+void Ui::reject(uint32_t now) {
+    if (screen_ != Screen::Waiting) return;
+    show(Message::Rejected);
+    lastPress_ = now;
 }
 
 Request Ui::takeRequest() {

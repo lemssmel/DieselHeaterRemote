@@ -103,6 +103,7 @@ void messagePage(u8g2_t *d, Message message) {
     case Message::Cooling: title = "Kyler ner"; first = "Vänta tills värmaren"; second = "är avstängd"; break;
     case Message::Fault: title = "Fel"; first = "Kontrollera värmaren"; second = "på plats"; break;
     case Message::NoReaction: title = "Ingen reaktion"; first = "Kontrollera värmaren"; second = "innan du provar igen"; break;
+    case Message::Rejected: title = "Inte utfört"; first = "Statusen hann ändras"; second = "Prova igen"; break;
     }
     centered(d, Medium, 64, 29, title);
     centered(d, Small, 64, 45, first);

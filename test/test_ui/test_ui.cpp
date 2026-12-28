@@ -102,6 +102,19 @@ void test_no_reaction() {
     REQUEST(None, menu); // Inget nytt försök av sig själv
 }
 
+void test_rejected() {
+    Ui menu;
+    status(menu, Heater::Off, 0);
+    menu.reject(5); // Ingen fråga på väg
+    SCREEN(Status, menu);
+    menu.press(Button::Ok, 10);
+    menu.press(Button::Up, 10);
+    menu.press(Button::Ok, 10);
+    menu.reject(20);
+    SCREEN(Message, menu);
+    TEST_ASSERT_TRUE(menu.message() == Message::Rejected);
+}
+
 void test_sleep_and_wake() {
     Ui menu;
     status(menu, Heater::Off, 0);
@@ -136,6 +149,7 @@ int main() {
     RUN_TEST(test_old_status_is_unknown);
     RUN_TEST(test_state_change_cancels_question);
     RUN_TEST(test_no_reaction);
+    RUN_TEST(test_rejected);
     RUN_TEST(test_sleep_and_wake);
     RUN_TEST(test_pages_and_clock_wrap);
     return UNITY_END();

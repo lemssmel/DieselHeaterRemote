@@ -2,6 +2,7 @@
 // sim --shots MAPP sparar exempelbilder i stället.
 #include <csignal>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <functional>
@@ -11,6 +12,7 @@
 #include <unistd.h>
 
 #include "demo_heater.hpp"
+#include "link.hpp"
 #include "screen.hpp"
 
 namespace {
@@ -82,11 +84,24 @@ int interactive() {
     setup(display);
     ui::Ui menu;
     DemoHeater heater;
-    bool contact = true;
+    // Samma länk som ska användas i enheterna, med en låtsasradio som kan tappa meddelanden.
+    radiolink::Key key{};
+    for (uint8_t &b : key.bytes) b = uint8_t(random() | 1);
+    radiolink::Remote remote(key);
+    radiolink::Heater unit(key);
+    int loss = 0;
+    unsigned sent = 0, lost = 0;
+    srandom(unsigned(time(nullptr)));
+    auto arrives = [&] {
+        ++sent;
+        const bool ok = random() % 100 >= loss;
+        lost += !ok;
+        return ok;
+    };
     const uint32_t start = clockMs();
     while (!stopped) {
         const uint32_t now = clockMs() - start;
-        if (contact) menu.setStatus(heater.status(now));
+        const ui::Status actual = heater.status(now);
         char in[16];
         const ssize_t n = read(STDIN_FILENO, in, sizeof in);
         for (ssize_t i = 0; i < n; ++i) {
@@ -98,7 +113,7 @@ int interactive() {
             }
             switch (in[i]) {
             case '\n': case '\r': case ' ': menu.press(ui::Button::Ok, now); break;
-            case 'k': contact = !contact; break;
+            case 'k': loss = loss == 0 ? 50 : loss == 50 ? 100 : 0; break;
             case 'i': heater.ignore = !heater.ignore; break;
             case 'f': heater.fault(now); break;
             case 'a': heater.reset(now); break;
@@ -106,11 +121,22 @@ int interactive() {
             }
         }
         menu.update(now);
-        heater.request(menu.takeRequest(), now);
+        remote.command(menu.takeRequest(), now);
+        radiolink::Packet question, answer;
+        if (remote.transmit(now, uint32_t(random()), question) && arrives()) {
+            ui::Request execute;
+            if (unit.receive(question, actual, now, uint32_t(random()), answer, execute)) {
+                heater.request(execute, now);
+                if (arrives()) remote.receive(answer, now);
+            }
+        }
+        if (remote.takeResult() == radiolink::Result::Rejected) menu.reject(now);
+        menu.setStatus(remote.status());
         drawScreen(&display, menu, 72, true, now);
         std::string out = terminal(display);
         out += "\x1b[K\r\nPil upp/ner och Enter = knapparna   q = avsluta\x1b[K\r\n";
-        out += "k = radiokontakt " + std::string(contact ? "på" : "AV") + "   i = värmaren " +
+        out += "Radio: " + std::to_string(sent) + " meddelanden, " + std::to_string(lost) + " tappade\x1b[K\r\n";
+        out += "k = störning " + std::to_string(loss) + " %   i = värmaren " +
                (heater.ignore ? "SVARAR INTE" : "svarar") + "   f = fel   a = återställ\x1b[K\x1b[J";
         fwrite(out.data(), 1, out.size(), stdout);
         fflush(stdout);

@@ -1,23 +1,18 @@
 #pragma once
-#include <cmath>
 #include <cstdint>
+
+#include "model.hpp"
 
 // Fjärrkontrollens menyer. Ingen hårdvara, så allt går att testa på datorn.
 namespace ui {
 
-enum class Heater : uint8_t { Unknown, Off, Starting, Running, Cooling, Fault };
-enum class Button : uint8_t { Up, Down, Ok };
-enum class Request : uint8_t { None, Start, Stop };
-enum class Screen : uint8_t { Status, Values, Confirm, Waiting, Message, Asleep };
-enum class Message : uint8_t { NoContact, UnknownStatus, Cooling, Fault, NoReaction };
+using model::Heater;
+using model::Request;
+using model::Status;
 
-// Senaste rapporten från värmarenheten. NAN betyder att värdet saknas.
-struct Status {
-    bool received = false;
-    uint32_t receivedMs = 0;
-    Heater heater = Heater::Unknown;
-    float airC = NAN, exhaustC = NAN, volts = NAN, amps = NAN;
-};
+enum class Button : uint8_t { Up, Down, Ok };
+enum class Screen : uint8_t { Status, Values, Confirm, Waiting, Message, Asleep };
+enum class Message : uint8_t { NoContact, UnknownStatus, Cooling, Fault, NoReaction, Rejected };
 
 class Ui {
 public:
@@ -29,6 +24,7 @@ public:
     void press(Button button, uint32_t now);
     void update(uint32_t now); // Anropas ofta, även utan knapptryck.
     Request takeRequest();     // Kommandot som ska sändas, en enda gång.
+    void reject(uint32_t now); // Värmarenheten utförde inte kommandot.
 
     Screen screen() const { return screen_; }
     Message message() const { return message_; }
@@ -41,7 +37,6 @@ public:
 private:
     void choose(uint32_t now);
     void show(Message message) { message_ = message; screen_ = Screen::Message; }
-    static Request allowed(Heater heater);
 
     Status status_;
     Screen screen_ = Screen::Status;
