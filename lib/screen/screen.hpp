@@ -4,5 +4,5 @@
 
 #include "ui.hpp"
 
-// Ritar menyerna på en skärm med 128x64 punkter. batteryPercent under 0 betyder okänt.
+// Draws the menus on a 128x64 pixel display. batteryPercent below 0 means unknown.
 void drawScreen(u8g2_t *display, const ui::Ui &ui, int batteryPercent, bool demo, uint32_t now);

@@ -1,5 +1,5 @@
-// Läser värmarenhetens sensorer en gång per sekund och skriver ut dem som CSV.
-// Programmet styr ingenting. Rader som börjar med # är meddelanden.
+// Reads the heater unit's sensors once a second and prints them as CSV.
+// The program controls nothing. Lines that start with # are messages.
 #include <Arduino.h>
 #include <DallasTemperature.h>
 #include <OneWire.h>
@@ -15,7 +15,7 @@ constexpr uint32_t PeriodMs = 1000;
 constexpr uint8_t InaAddress = 0x40;
 constexpr uint8_t InaConfig = 0x00, InaShunt = 0x01, InaBus = 0x02, InaManufacturer = 0xFE;
 constexpr uint16_t InaManufacturerId = 0x5449;
-// Medelvärde av 256 mätningar à 1,1 ms för ström och spänning: ett nytt värde var 0,56 s.
+// Average of 256 samples of 1.1 ms each for current and voltage: a new value every 0.56 s.
 constexpr uint16_t InaSettings = 0x4B27;
 
 OneWire oneWire(PinOneWire);
@@ -39,8 +39,8 @@ bool inaRead(uint8_t reg, uint16_t &value) {
     return true;
 }
 
-// Ställer in kretsen om den saknar våra inställningar, även om den har kopplats in senare.
-// Ger false tills det finns en färdig mätning.
+// Configures the chip if it lacks our settings, even if it was connected later.
+// Returns false until a measurement is ready.
 bool inaReady() {
     uint16_t id, config;
     if (!inaRead(InaManufacturer, id) || id != InaManufacturerId) return false;
@@ -63,13 +63,13 @@ uint16_t readThermocouple() {
 
 void setup() {
     Serial.begin(115200);
-    // Radion delar SPI med termoelementet och ska vara tyst om den är inkopplad.
+    // The radio shares SPI with the thermocouple and must stay quiet if it is connected.
     pinMode(PinRadioCs, OUTPUT);
     digitalWrite(PinRadioCs, HIGH);
     pinMode(PinThermocoupleCs, OUTPUT);
     digitalWrite(PinThermocoupleCs, HIGH);
     SPI.begin(PinSpiSck, PinSpiMiso, PinSpiMosi, -1);
-    // Ett kort som inte svarar läses då som ettor och inte som 0 grader.
+    // A board that does not answer then reads as ones and not as 0 degrees.
     gpio_pullup_en(gpio_num_t(PinSpiMiso));
 
     Wire.begin(PinI2cSda, PinI2cScl, 100000);
@@ -79,8 +79,8 @@ void setup() {
     air.setWaitForConversion(false);
     air.requestTemperatures();
 
-    delay(2000); // Tid för datorn att öppna serieporten.
-    Serial.println("# DieselHeaterRemote sensortest. Tomt fält = sensorn svarar inte.");
+    delay(2000); // Time for the computer to open the serial port.
+    Serial.println("# DieselHeaterRemote sensortest. Empty field = the sensor does not answer.");
     Serial.println("time_s,current_a,voltage_v,power_w,exhaust_c,air_c");
 }
 
@@ -99,25 +99,25 @@ void loop() {
         line += "," + String(amps, 3) + "," + String(volts, 2) + "," + String(amps * volts, 1);
     } else {
         line += ",,,";
-        notes += " INA226 svarar inte.";
+        notes += " INA226 does not answer.";
     }
 
     const uint16_t raw = readThermocouple();
     line += ",";
     switch (convert::thermocoupleStatus(raw)) {
     case convert::Thermocouple::Ok: line += String(convert::thermocoupleCelsius(raw), 2); break;
-    case convert::Thermocouple::Open: notes += " Termoelementet är inte anslutet."; break;
-    case convert::Thermocouple::NoReply: notes += " MAX6675 svarar inte."; break;
+    case convert::Thermocouple::Open: notes += " The thermocouple is not connected."; break;
+    case convert::Thermocouple::NoReply: notes += " MAX6675 does not answer."; break;
     }
 
-    // Läser mätningen som startades förra varvet och startar nästa.
+    // Reads the measurement started last time around and starts the next.
     const float celsius = air.getTempCByIndex(0);
     line += ",";
     if (celsius != DEVICE_DISCONNECTED_C) {
         line += String(celsius, 2);
     } else {
-        notes += " DS18B20 svarar inte.";
-        air.begin(); // Leta igen om den har kopplats in senare.
+        notes += " DS18B20 does not answer.";
+        air.begin(); // Look again in case it was connected later.
         air.setWaitForConversion(false);
     }
     air.requestTemperatures();

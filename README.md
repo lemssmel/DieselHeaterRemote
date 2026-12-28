@@ -1,345 +1,345 @@
 # DieselHeaterRemote
 
-Fjärrkontroll med feedback till en dieselvärmare från Jula.
+Remote control with feedback for a diesel heater from Jula.
 
-**Status:** originalkontrollens signal är inspelad och tolkad. Fjärrkontrollens menyer fungerar i en simulator. Loggprogrammet har startats på en ESP32-C3. Skärmen, sensorerna, datakabeln och radiosändningen är inte provade på riktig hårdvara än.
+**Status:** the original remote's signal has been recorded and decoded. The remote's menus work in a simulator. The logging program has been started on an ESP32-C3. The display, sensors, data line and radio transmission have not been tried on real hardware yet.
 
-## Mål
+## Goals
 
-- Starta och stänga av värmaren på avstånd.
-- Se vad värmaren faktiskt gör: status, temperaturer, ström, spänning och om möjligt felkoder.
-- Få veta om en start misslyckas.
+- Start and stop the heater from a distance.
+- See what the heater is actually doing: state, temperatures, current, voltage and, if possible, error codes.
+- Be told if a start fails.
 
-## Upplägg
+## Design
 
-Två enheter som pratar med varandra på 433 MHz:
+Two units that talk to each other on 433 MHz:
 
-- **Värmarenheten** sitter vid värmaren. Den lyssnar på datakabeln och mäter vad värmaren gör, skickar det till fjärrkontrollen och startar och stänger av värmaren genom att imitera originalkontrollen.
-- **Fjärrkontrollen** visar status på en OLED-skärm och skickar kommandon.
+- **The heater unit** sits by the heater. It listens to the data line and measures what the heater is doing, sends that to the remote, and starts and stops the heater by imitating the original remote.
+- **The remote** shows the status on an OLED display and sends commands.
 
 ### Status
 
-**Huvudkälla:** datakabeln mellan värmaren och dess panel. Värmarenheten lyssnar bara och sänder inte på den (se [alternativet](#alternativ-sända-på-datakabeln)). Där finns förhoppningsvis värmarens egen status och felkoder. Protokollet är inte undersökt än.
+**Main source:** the data line between the heater and its panel. The heater unit only listens and does not transmit on it (see [the alternative](#alternative-transmitting-on-the-data-line)). It hopefully carries the heater's own state and error codes. The protocol has not been investigated yet.
 
-**Kontroll och reserv:** ström och avgastemperatur. De används om datakabeln inte går att tolka eller slutar svara. Säger källorna emot varandra räknas statusen som okänd.
+**Check and fallback:** current and exhaust temperature. They are used if the data line cannot be decoded or stops responding. If the sources disagree, the state counts as unknown.
 
-| Tecken | Trolig status |
+| Sign | Likely state |
 | --- | --- |
-| Hög ström | Glödstiftet är på, startförsök |
-| Avgastemperaturen stiger | Värmaren har tänt |
-| Ingen stigning inom några minuter | Misslyckad start |
-| Avgastemperaturen sjunker, fläkten går | Nedkylning |
-| Låg ström, kallt avgasrör | Avstängd |
+| High current | The glow plug is on, start attempt |
+| Exhaust temperature rises | The heater has ignited |
+| No rise within a few minutes | Failed start |
+| Exhaust temperature falls, fan running | Cooling |
+| Low current, cold exhaust pipe | Off |
 
-Gränsvärdena bestäms genom att logga några riktiga starter och stopp.
+The thresholds will be set by logging a few real starts and stops.
 
-### Start och avstängning
+### Start and stop
 
 ```
-Fjärrkontroll  --egen radiolänk-->  Värmarenhet  --imiterad originalkontroll-->  Värmare
-Fjärrkontroll  <--status----------  Värmarenhet  <--datakabel och mätningar----  Värmare
+Remote  --own radio link-->  Heater unit  --imitated original remote-->  Heater
+Remote  <--status----------  Heater unit  <--data line and sensors-----  Heater
 ```
 
-1. Fjärrkontrollen skickar start eller stopp till värmarenheten.
-2. Värmarenheten kontrollerar värmarens status, så att den inte skickar start till en värmare som redan är igång.
-3. Den ställer om sin CC1101 och sänder samma signal som originalkontrollen.
-4. Den går tillbaka till den egna länken och följer ström och avgastemperatur för att se om värmaren reagerade.
-5. Fjärrkontrollen visar resultatet.
+1. The remote sends start or stop to the heater unit.
+2. The heater unit checks the heater's state, so that it does not send start to a heater that is already running.
+3. It reconfigures its CC1101 and transmits the same signal as the original remote.
+4. It returns to its own link and watches the current and exhaust temperature to see whether the heater reacted.
+5. The remote shows the result.
 
-- Samma CC1101 används till båda uppgifterna, men bara till en i taget.
-- Originalkontrollen och värmarens panel fungerar som vanligt. Därför utgår statusen alltid från datakabeln och mätningarna och inte från det senast skickade kommandot.
-- Metoden förutsätter att originalkontrollens kod inte är rullande. Är den det behövs en annan lösning.
+- The same CC1101 is used for both jobs, but only for one at a time.
+- The original remote and the heater's panel work as usual. The state is therefore always based on the data line and the measurements, not on the last command sent.
+- The method requires that the original remote's code is not a rolling code. If it is, another solution is needed.
 
-Originalkontrollen har **samma knapp för start och stopp**. Värmarenheten måste därför veta värmarens status innan den sänder:
+The original remote has **the same button for start and stop**. The heater unit must therefore know the heater's state before it transmits:
 
-| Status | Vid start | Vid stopp |
+| State | On start | On stop |
 | --- | --- | --- |
-| Avstängd | Sänd | Gör inget |
-| Startar eller igång | Gör inget | Sänd |
-| Nedkylning | Vänta tills den är avstängd | Gör inget |
-| Okänd, till exempel vid sensorfel | Sänd inte, visa fel | Sänd inte, visa fel |
+| Off | Transmit | Do nothing |
+| Starting or running | Do nothing | Transmit |
+| Cooling | Wait until it is off | Do nothing |
+| Unknown, for example after a sensor error | Do not transmit, show an error | Do not transmit, show an error |
 
-Ett kort tryck väcker skärmen på värmarens panel och ett kort tryck till startar eller stänger av värmaren. Troligen sänder originalkontrollen samma signal båda gångerna. Är skärmen redan vaken räcker det med ett tryck, så två tryck på rad kan ge fel resultat. Förslag:
+A short press wakes the screen on the heater's panel, and another short press starts or stops the heater. The original remote probably transmits the same signal both times. If the screen is already awake, one press is enough, so two presses in a row can give the wrong result. Proposal:
 
-1. Sänd ett tryck.
-2. Kontrollera om värmaren reagerar. Gör den det var skärmen redan vaken, och då är det klart.
-3. Om inget händer är skärmen nu vaken. Sänd ett tryck till innan den släcks.
-4. Kontrollera att värmaren reagerar. Annars visas ett fel.
+1. Send one press.
+2. Check whether the heater reacts. If it does, the screen was already awake and the job is done.
+3. If nothing happens, the screen is now awake. Send another press before it turns off.
+4. Check that the heater reacts. Otherwise show an error.
 
-Det fungerar bara om en reaktion syns på datakabeln eller i mätningarna innan skärmen släcks. Annars måste värmarenheten vänta tills skärmen säkert är släckt och sedan sända två tryck. Kanske syns det på strömmen när skärmen tänds, och då går det att mäta direkt om den är vaken.
+This only works if a reaction is visible on the data line or in the measurements before the screen turns off. Otherwise the heater unit must wait until the screen is certain to be off and then send two presses. The current may show when the screen turns on, in which case it is possible to measure directly whether it is awake.
 
-Efter en sändning väntar värmarenheten på att datakabeln eller mätningarna ska visa en reaktion. Den sänder inte igen förrän statusen är säker. Hur lång tid det tar bestäms från loggarna.
+After transmitting, the heater unit waits for the data line or the measurements to show a reaction. It does not transmit again until the state is certain. How long that takes will be determined from the logs.
 
-Originalkontrollens kod och inspelningar av den ska inte läggas upp i projektet, eftersom de kan användas för att starta värmaren.
+The original remote's code and recordings of it must not be added to the project, because they can be used to start the heater.
 
-### Alternativ: sända på datakabeln
+### Alternative: transmitting on the data line
 
-Start och stopp kan kanske skickas på datakabeln i stället för att imitera originalkontrollen. Det bestäms när datakabeln är loggad och tolkad.
+Start and stop could perhaps be sent on the data line instead of imitating the original remote. That will be decided once the data line has been logged and decoded.
 
-Fördelar: liknande värmare har ofta skilda kommandon för start och stopp, så samma knapp, vaken skärm och rullande kod spelar ingen roll. Effekt eller temperatur kan kanske också ställas in.
+Advantages: similar heaters often have separate commands for start and stop, so the shared button, the screen being awake and rolling codes do not matter. It may also be possible to set power or temperature.
 
-| Sätt | För | Emot |
+| Method | For | Against |
 | --- | --- | --- |
-| Sända i pauserna mellan panelens meddelanden | Enkel koppling, panelen kvar | Panelen kan skicka motstridiga kommandon |
-| Sitta mellan panelen och värmaren och bara ändra start och stopp | Inga krockar, panelen kvar | Går enheten sönder tappar panelen kontakten |
-| Ersätta panelen | Full kontroll | Enheten ansvarar för allt, även säker avstängning |
+| Transmit in the gaps between the panel's messages | Simple wiring, panel stays | The panel can send conflicting commands |
+| Sit between the panel and the heater and change only start and stop | No collisions, panel stays | If the unit breaks, the panel loses contact |
+| Replace the panel | Full control | The unit is responsible for everything, including safe shutdown |
 
-Krav innan något sänds på datakabeln:
+Requirements before anything is transmitted on the data line:
 
-- Hela meddelandet är tolkat, inte bara start och stopp. På liknande värmare innehåller det även gränser för bränslepump, fläkt och glödstift, och fel värden kan ge för mycket bränsle eller överhettning.
-- Kontrollsumman är känd och stämmer för alla loggade meddelanden.
-- Sändningen krockar inte med panelen.
-- Kopplingen är anpassad till datakabelns spänning och stör inte kabeln när ESP32 startar om eller är strömlös.
+- The whole message is decoded, not just start and stop. On similar heaters it also contains limits for the fuel pump, fan and glow plug, and wrong values can cause too much fuel or overheating.
+- The checksum is known and correct for every logged message.
+- Transmissions do not collide with the panel.
+- The wiring suits the data line's voltage and does not disturb the line when the ESP32 restarts or has no power.
 
-Annars används den imiterade originalkontrollen.
+Otherwise the imitated original remote is used.
 
-## Delar
+## Parts
 
-| Del | Värmarenhet | Fjärrkontroll | Kommentar |
+| Part | Heater unit | Remote | Comment |
 | --- | --- | --- | --- |
 | ESP32-C3 SuperMini | 1 | 1 | |
-| CC1101 433 MHz med antenn | 1 | 1 | Endast 3,3 V |
-| MAX6675 | 1 | | Avgastemperatur, 0 till 1024 °C |
-| Termoelement typ K, isolerad spets | 1 | | Kontrollera om det finns |
-| DS18B20 | 1 | | Rums- eller utblåsluft |
-| INA226 | 1 | | Ström och spänning |
-| Shunt FL-2C 50 A | 1 | | Kontrollera att den är märkt 75 mV |
-| DC/DC-omvandlare | 1 | | Finns. 12 V till 5 V |
-| Säkring | 1 | | Nära batteriet, för elektronikens matning |
-| OLED SSD1306 0,96" | | 1 | |
-| Tryckknapp 12x12 | | 3 | |
-| 18650 med laddmodul | | 1 | Finns |
+| CC1101 433 MHz with antenna | 1 | 1 | 3.3 V only |
+| MAX6675 | 1 | | Exhaust temperature, 0 to 1024 °C |
+| Type K thermocouple, insulated tip | 1 | | Check whether it is already here |
+| DS18B20 | 1 | | Room or outlet air |
+| INA226 | 1 | | Current and voltage |
+| FL-2C shunt, 50 A | 1 | | Check that it is marked 75 mV |
+| DC/DC converter | 1 | | Already here. 12 V to 5 V |
+| Fuse | 1 | | Close to the battery, for the electronics' supply |
+| OLED SSD1306 0.96" | | 1 | |
+| 12x12 push button | | 3 | |
+| 18650 with charging module | | 1 | Already here |
 
-### Motstånd
+### Resistors
 
-En sortimentslåda med metallfilmsmotstånd, 1/4 W och 1 %, räcker till allt.
+An assortment box of metal film resistors, 1/4 W and 1%, covers everything.
 
-| Värde | Värmarenhet | Fjärrkontroll | Används till |
+| Value | Heater unit | Remote | Used for |
 | --- | --- | --- | --- |
-| 4,7 kΩ | 1 | | DS18B20, mellan data och 3,3 V |
-| 47 kΩ | 1 | | Datakabeln, i serie till GPIO 20 |
-| 82 kΩ | 1 | | Datakabeln, från GPIO 20 till jord |
-| 100 kΩ | | 2 | Spänningsdelare för batterimätning |
+| 4.7 kΩ | 1 | | DS18B20, between data and 3.3 V |
+| 47 kΩ | 1 | | Data line, in series to GPIO 20 |
+| 82 kΩ | 1 | | Data line, from GPIO 20 to ground |
+| 100 kΩ | | 2 | Voltage divider for battery measurement |
 
-Värdena till datakabeln gäller om signalen är på 5 V. Mät först:
+The data line values apply if the signal is 5 V. Measure first:
 
-| Uppmätt spänning | Koppling |
+| Measured voltage | Wiring |
 | --- | --- |
-| 3,3 V | 10 kΩ i serie, inget motstånd till jord |
-| 5 V | 47 kΩ i serie och 82 kΩ till jord, eller 56 kΩ och 100 kΩ |
-| 12 V | Koppla inte in. En annan lösning behövs, eftersom batterispänningen varierar |
+| 3.3 V | 10 kΩ in series, no resistor to ground |
+| 5 V | 47 kΩ in series and 82 kΩ to ground, or 56 kΩ and 100 kΩ |
+| 12 V | Do not connect. Another solution is needed, because the battery voltage varies |
 
-### Bra att ha
+### Good to have
 
-- Kopplingsdäck och kopplingssladdar
-- Keramiska kondensatorer, 100 nF
-- Säkringshållare och säkring, till exempel 1 A, för elektronikens 12 V-matning
-- Krympslang
+- Breadboard and jumper wires
+- Ceramic capacitors, 100 nF
+- Fuse holder and fuse, for example 1 A, for the electronics' 12 V supply
+- Heat shrink tubing
 
-## Förslag på pinnkoppling
+## Suggested pinout
 
-Inte provat på riktig hårdvara. Jämför med märkningen på kortet.
+Not tried on real hardware. Compare with the markings on the board.
 
-| GPIO | Värmarenhet | Fjärrkontroll |
+| GPIO | Heater unit | Remote |
 | --- | --- | --- |
-| 0 | I2C SDA (INA226) | Knapp Upp |
-| 1 | I2C SCL (INA226) | Knapp OK, kan väcka ur djupsömn |
-| 3 | MAX6675 CS | Batterispänning via spänningsdelare |
-| 4 | SPI SCK (CC1101 och MAX6675) | SPI SCK (CC1101) |
-| 5 | SPI MISO (CC1101 och MAX6675) | SPI MISO (CC1101) |
+| 0 | I2C SDA (INA226) | Up button |
+| 1 | I2C SCL (INA226) | OK button, can wake from deep sleep |
+| 3 | MAX6675 CS | Battery voltage through a voltage divider |
+| 4 | SPI SCK (CC1101 and MAX6675) | SPI SCK (CC1101) |
+| 5 | SPI MISO (CC1101 and MAX6675) | SPI MISO (CC1101) |
 | 6 | SPI MOSI (CC1101) | SPI MOSI (CC1101) |
 | 7 | CC1101 CSN | CC1101 CSN |
-| 9 | | Knapp Ner, samma som BOOT-knappen |
+| 9 | | Down button, same as the BOOT button |
 | 10 | CC1101 GDO0 | CC1101 GDO0 |
-| 20 | Datakabel, bara mottagning, via spänningsdelare | I2C SDA (OLED) |
+| 20 | Data line, receive only, through a voltage divider | I2C SDA (OLED) |
 | 21 | DS18B20 data | I2C SCL (OLED) |
 
-- GPIO 2, 8 och 9 påverkar uppstarten. Håll inte in Ner när fjärrkontrollen startar.
-- ESP32-C3 sänder text på GPIO 21 vid uppstart. Koppla därför inte datakabeln dit.
-- Knapparna kopplas mellan GPIO och jord, med intern pull-up.
-- Alla moduler matas med 3,3 V, så att signalerna inte blir högre än ESP32 tål.
+- GPIO 2, 8 and 9 affect booting. Do not hold Down while the remote starts.
+- The ESP32-C3 outputs text on GPIO 21 at boot. For that reason, do not connect the data line there.
+- The buttons go between GPIO and ground, with the internal pull-up.
+- All modules are powered from 3.3 V, so that the signals do not exceed what the ESP32 can take.
 
-## Strömförsörjning och mätning
+## Power supply and measurement
 
-- Ställ in DC/DC-omvandlaren på 5 V och mät den **innan** ESP32 kopplas in på 5V-pinnen.
-- Om shunten är 50 A / 75 mV är resistansen 1,5 mΩ. INA226 mäter då i steg om ungefär 1,7 mA.
-- Ta bort INA226-kortets egen shunt (ofta märkt `R100`) när den externa används.
-- Shunten sitter i värmarens plusledning. Mät över shuntens små skruvar.
-- Shunten skyddar inte mot överström. Behåll värmarens egen säkring.
-- Mata inte fjärrkontrollen från USB och batteri samtidigt utan att ha kontrollerat att det är säkert.
+- Set the DC/DC converter to 5 V and measure it **before** connecting the ESP32 to the 5V pin.
+- If the shunt is 50 A / 75 mV, its resistance is 1.5 mΩ. The INA226 then measures in steps of about 1.7 mA.
+- Remove the INA226 board's own shunt (often marked `R100`) when using the external one.
+- The shunt goes in the heater's positive wire. Measure across the shunt's small screws.
+- The shunt does not protect against overcurrent. Keep the heater's own fuse.
+- Do not power the remote from USB and battery at the same time without having checked that it is safe.
 
-## Originalkontrollens signal
+## The original remote's signal
 
-Uppmätt med RTL-SDR och avkodad med `rtl_433` och `tools/frames.py`:
+Measured with an RTL-SDR and decoded with `rtl_433` and `tools/frames.py`:
 
-| Egenskap | Värde |
+| Property | Value |
 | --- | --- |
-| Frekvens och modulering | 433,92 MHz, OOK |
-| Kodning | Pulslängd, 33 bitar per ram |
-| 1 och 0 | Kort puls cirka 256 µs, lång puls cirka 747 µs |
-| Bitperiod | Cirka 1000 µs |
-| Paus mellan ramar | Cirka 7186 µs, cirka 39,4 ms från start till start |
-| Knappar | ON/OFF, M, UP och DOWN med var sin kod |
+| Frequency and modulation | 433.92 MHz, OOK |
+| Coding | Pulse width, 33 bits per frame |
+| 1 and 0 | Short pulse about 256 µs, long pulse about 747 µs |
+| Bit period | About 1000 µs |
+| Gap between frames | About 7186 µs, about 39.4 ms from start to start |
+| Buttons | ON/OFF, M, UP and DOWN, each with its own code |
 
-Koden är **fast** i alla inspelningar, inte rullande: ON/OFF och M har samma kod vid olika tillfällen, och ingen hel ram avviker för någon av knapparna. Ett kort tryck ger 3-4 ramar, ett längre ger fler. Sista ramen kan vara avbruten.
+The code is **fixed** in all recordings, not rolling: ON/OFF and M have the same code on different occasions, and no complete frame deviates for any of the buttons. A short press gives 3-4 frames, a longer one gives more. The last frame may be cut off.
 
-Koderna finns bara i `include/heater_codes.hpp` och inspelningarna i `private/`. Båda ignoreras av Git och ska inte delas. I en ny kopia av projektet kopierar du `include/heater_codes.example.hpp` till `include/heater_codes.hpp` och fyller i koderna.
+The codes exist only in `include/heater_codes.hpp` and the recordings in `private/`. Git ignores both, and they must not be shared. In a new copy of the project, copy `include/heater_codes.example.hpp` to `include/heater_codes.hpp` and fill in the codes.
 
-Spela in fler tryck, på avstånd från värmaren:
+To record more presses, away from the heater:
 
 ```sh
 mkdir -p private/recordings/onoff && cd private/recordings/onoff
-rtl_433 -f 433.92M -s 1000k -S all      # avsluta med Ctrl+C
+rtl_433 -f 433.92M -s 1000k -S all      # stop with Ctrl+C
 cd ../../..
 python3 tools/frames.py private/recordings/onoff/*.cu8
 ```
 
-## Prova radiosändaren
+## Trying the radio transmitter
 
-Programmet i `src/radiotest` imiterar originalkontrollen med CC1101. Sändningen är avstängd från start, slås på med `t` och stängs av igen efter en minut. Effekten är låg, -10 dBm. Inte provat på riktig hårdvara.
+The program in `src/radiotest` imitates the original remote with a CC1101. Transmission is off at startup, is turned on with `t` and turns off again after a minute. The power is low, -10 dBm. Not tried on real hardware.
 
 ```sh
 pio run -e radiotest -t upload
 pio device monitor -e radiotest
 ```
 
-1. Koppla CC1101 enligt pinntabellen, med 3,3 V, och skruva på antennen.
-2. Kontrollera att programmet hittar CC1101.
-3. Spela in den egna sändningen med RTL-SDR på avstånd från värmaren och jämför med originalet med `tools/frames.py`.
-4. Prova därefter på plats vid värmaren.
+1. Connect the CC1101 according to the pin table, with 3.3 V, and screw on the antenna.
+2. Check that the program finds the CC1101.
+3. Record your own transmission with the RTL-SDR, away from the heater, and compare it with the original using `tools/frames.py`.
+4. Then try it on site by the heater.
 
-## Fjärrkontrollens menyer
+## The remote's menus
 
-![Fjärrkontrollens skärmbilder](docs/skarmar.png)
+![Screens on the remote](docs/screens.png)
 
-- **Upp/Ner** växlar mellan status och mätvärden, och mellan Ja och Nej i frågor.
-- **OK** frågar om värmaren ska startas eller stängas av. Bara det som passar värmarens status går att välja. Nej är förvalt vid start och Ja vid stopp.
-- Skärmen släcks efter 30 sekunder. Första trycket tänder den bara. Ett nytt fel tänder den också.
-- Rapporter äldre än 15 sekunder räknas inte. Då visas *Okänd* och inget kan sändas.
-- Reagerar inte värmaren inom 45 sekunder visas *Ingen reaktion*. Kommandot upprepas aldrig automatiskt. Tiden är preliminär.
+- **Up/Down** switches between status and readings, and between Yes and No in questions.
+- **OK** asks whether to start or turn off the heater. Only what fits the heater's state can be chosen. No is preselected for start and Yes for stop.
+- The display turns off after 30 seconds. The first press only turns it on. A new fault also turns it on.
+- Reports older than 15 seconds do not count. The display then shows *Unknown* and nothing can be sent.
+- If the heater does not react within 45 seconds, *No reaction* is shown. The command is never repeated automatically. The time is preliminary.
 
-Prova i terminalen, med en simulerad värmare:
+Try it in the terminal, with a simulated heater:
 
 ```sh
 make -C sim run
 ```
 
-Piltangenterna och Enter är knapparna. Simulatorn använder den riktiga länken med en låtsasradio, och `k` lägger till störningar. Tangenterna för att störa värmaren visas i simulatorn. Fönstret bör vara minst 128 tecken brett, annars ritas skärmen mindre.
+The arrow keys and Enter are the buttons. The simulator uses the real link with a pretend radio, and `k` adds interference. The keys for disturbing the heater are shown in the simulator. The window should be at least 128 characters wide, otherwise the display is drawn smaller.
 
-Samma menyer på ESP32-C3 med OLED och knappar, också med simulerad värmare. Ingenting sänds:
+The same menus on an ESP32-C3 with OLED and buttons, also with a simulated heater. Nothing is transmitted:
 
 ```sh
 pio run -e remote -t upload
-pio device monitor -e remote            # u, n och o fungerar som knapparna
+pio device monitor -e remote            # u, n and o work as the buttons up, down and OK
 ```
 
-## Länken mellan enheterna
+## The link between the units
 
-Koden finns i `lib/link` och är testad på datorn, men inte kopplad till CC1101 än.
+The code is in `lib/link` and has been tested on a computer, but is not connected to the CC1101 yet.
 
-Fjärrkontrollen frågar varannan sekund och värmarenheten svarar med sin status. Kommandon skickas på samma sätt och svaret talar om ifall de togs emot.
+The remote asks every two seconds and the heater unit answers with its status. Commands are sent the same way, and the answer tells whether they were accepted.
 
-- **Signerat:** varje meddelande har en signatur (SipHash-2-4) med en nyckel som bara de två enheterna har. Andra sändare kan inte ge kommandon. Innehållet är signerat men inte hemligt.
-- **Går inte att spela upp igen:** ett kommando måste innehålla en engångsbiljett från värmarenhetens senaste svar. Den byts efter varje utfört kommando och gäller högst 20 sekunder.
-- **Utförs högst en gång:** tappas svaret sänds samma kommando igen, upp till fem gånger, men värmarenheten utför det bara en gång.
-- **Rätt läge:** värmarenheten kontrollerar själv att start eller stopp passar värmarens status.
+- **Signed:** every message has a signature (SipHash-2-4) made with a key that only the two units have. Other transmitters cannot give commands. The content is signed but not secret.
+- **Cannot be replayed:** a command must contain a one-time token from the heater unit's latest answer. It changes after every command that is run and is valid for at most 20 seconds.
+- **Run at most once:** if the answer is lost, the same command is sent again, up to five times, but the heater unit runs it only once.
+- **Right state:** the heater unit checks for itself that start or stop fits the heater's state.
 
-Skyddet gäller bara den egna länken. Originalkontrollens fasta kod kan fortfarande spelas in och användas av andra, precis som förut, även när värmarenheten sänder den.
+The protection only covers our own link. The original remote's fixed code can still be recorded and used by others, just as before, also when the heater unit transmits it.
 
-Nyckeln ska ligga i `include/link_key.hpp`, som Git ignorerar. Den egna länken ska använda en annan frekvens än originalkontrollen, inom 433-bandet.
+The key belongs in `include/link_key.hpp`, which Git ignores. Our own link will use a different frequency from the original remote, within the 433 band.
 
-## Värmarenhetens logik
+## The heater unit's logic
 
-Koden finns i `lib/unit` och är testad mot en låtsasvärmare på datorn. Den är inte kopplad till sensorerna och radion än, och läser inte datakabeln.
+The code is in `lib/unit` and has been tested against a pretend heater on a computer. It is not connected to the sensors and radio yet, and does not read the data line.
 
-- **Status:** räknas ut från ström och avgastemperatur. Saknas ett mätvärde i fem sekunder blir statusen okänd.
-- **Misslyckad start** visas som fel. Då måste värmaren startas på plats innan fjärrstart fungerar igen. Det gäller även om någon avbryter en start från panelen.
-- **Tryck:** ett tryck sänds. Reagerar inte strömmen inom tre sekunder var skärmen släckt, och ett tryck till sänds. Aldrig fler än två per kommando.
-- **Efter ett kommando** är enheten upptagen i 20 sekunder, så att panelens skärm hinner släckas.
+- **State:** calculated from current and exhaust temperature. If a reading is missing for five seconds, the state becomes unknown.
+- **A failed start** is shown as a fault. The heater must then be started on site before remote start works again. This also applies if someone cancels a start from the panel.
+- **Presses:** one press is sent. If the current does not react within three seconds, the screen was off, and another press is sent. Never more than two per command.
+- **After a command** the unit is busy for 20 seconds, so that the panel's screen has time to turn off.
 
-Alla gränser finns i `Limits` i `lib/unit/unit.hpp` och är **preliminära**. De måste bestämmas från loggar av den riktiga värmaren. Störst osäkerhet:
+All limits are in `Limits` in `lib/unit/unit.hpp` and are **preliminary**. They must be set from logs of the real heater. The biggest uncertainties:
 
-- Syns ett stopp på strömmen inom tre sekunder? Annars sänds ett andra tryck i onödan när skärmen redan var tänd.
-- Hur länge är panelens skärm tänd?
-- Hur mycket varierar strömmen vid normal drift?
+- Does a stop show in the current within three seconds? Otherwise an unnecessary second press is sent when the screen was already on.
+- How long does the panel's screen stay on?
+- How much does the current vary in normal operation?
 
-## Testa sensorerna
+## Testing the sensors
 
-Programmet i `src/sensortest` läser alla sensorer en gång per sekund och skriver ut CSV. Det styr ingenting.
+The program in `src/sensortest` reads all sensors once a second and prints CSV. It controls nothing.
 
 ```sh
-pio test -e native            # testar omräkningarna på datorn
-pio run -t upload             # bygger och laddar upp till ESP32-C3
-pio device monitor            # visar värdena
+pio test -e native            # runs all tests on the computer
+pio run -t upload             # builds and uploads to the ESP32-C3
+pio device monitor            # shows the values
 ```
 
-Spara en logg:
+Save a log:
 
 ```sh
 mkdir -p logs
 pio device monitor --quiet | tee logs/start-1.csv
 ```
 
-- Prova först med bara USB och sensorerna, utan värmaren. Tomt fält betyder att sensorn inte svarar.
-- Mata ESP32 från **antingen** USB eller DC/DC-omvandlaren, inte båda.
-- När INA226 mäter på värmaren måste ESP32 och 12 V-batteriet ha gemensam jord.
-- Visar strömmen minus är shuntens mätledningar omkastade.
-- MAX6675 visar 0 även när det är kallare än 0 °C.
-- Hittas inte serieporten vid uppladdning: håll in BOOT, tryck på RESET och släpp BOOT.
+- Start with only USB and the sensors, without the heater. An empty field means the sensor does not answer.
+- Power the ESP32 from **either** USB or the DC/DC converter, not both.
+- When the INA226 measures the heater, the ESP32 and the 12 V battery must share ground.
+- If the current is negative, the shunt's sense wires are swapped.
+- The MAX6675 shows 0 even when it is colder than 0 °C.
+- If the serial port is not found when uploading: hold BOOT, press RESET and release BOOT.
 
-## Mäta på datakabeln
+## Measuring the data line
 
-Görs med oscilloskop innan något kopplas till ESP32:
+Done with an oscilloscope before anything is connected to the ESP32:
 
-1. Ta reda på vilken ledning som är minus, plus och data. Lita inte på färgerna.
-2. Koppla mätjorden till minus och mätspetsen till data.
-3. Mät den högsta spänningen. Den avgör [motstånden](#motstånd).
-4. Mät den kortaste pulsen. 40 µs motsvarar 25 000 baud, som många liknande värmare använder.
+1. Find out which wire is negative, positive and data. Do not trust the colours.
+2. Connect the probe's ground to negative and the probe tip to data.
+3. Measure the highest voltage. It determines [the resistors](#resistors).
+4. Measure the shortest pulse. 40 µs corresponds to 25,000 baud, which many similar heaters use.
 
-Koppla aldrig datakabeln direkt till ESP32. ESP32 och värmaren måste ha gemensam jord.
+Never connect the data line directly to the ESP32. The ESP32 and the heater must share ground.
 
-## Koppla in datakabeln
+## Connecting the data line
 
-ESP32 kopplas parallellt på datakabeln och lyssnar bara. Panelen sitter kvar som vanligt. Schemat gäller när signalen är på 5 V, se [motstånden](#motstånd) för andra spänningar. Inte provat på riktig hårdvara.
+The ESP32 is connected in parallel to the data line and only listens. The panel stays connected as usual. The diagram applies when the signal is 5 V, see [the resistors](#resistors) for other voltages. Not tried on real hardware.
 
 ```
-Värmare ---- plus -------------------- Panel    (kopplas inte till ESP32)
-Värmare ---- minus ----*-------------- Panel
-Värmare ---- data -----|----*--------- Panel
+Heater ---- positive ---------------- Panel    (not connected to the ESP32)
+Heater ---- negative --*------------- Panel
+Heater ---- data ------|----*-------- Panel
                        |    |
                        |  [47 kΩ]
                        |    |
-                       |    *--------- GPIO 20
+                       |    *-------- GPIO 20
                        |    |
                        |  [82 kΩ]
                        |    |
-                       *----*--------- GND
+                       *----*-------- GND
 ```
 
-`*` är en förbindelse. Dataledningen korsar inte minus. Sätt motstånden nära ESP32 och håll sladdarna korta.
+`*` is a connection. The data wire does not connect to negative where they cross. Place the resistors close to the ESP32 and keep the wires short.
 
-Strömförsörjning, använd aldrig båda samtidigt:
+Power supply, never use both at the same time:
 
-| När | Matning |
+| When | Supply |
 | --- | --- |
-| Loggning | USB från datorn, helst en bärbar på batteri |
-| Färdigt bygge | 12 V-batteri, säkring, DC/DC på 5 V, sedan ESP32:s 5V och GND |
+| Logging | USB from the computer, preferably a laptop on battery |
+| Finished build | 12 V battery, fuse, DC/DC at 5 V, then the ESP32's 5V and GND |
 
-Ta inte ström från panelens kabel.
+Do not take power from the panel's cable.
 
-Första inkopplingen:
+First connection:
 
-1. Låt värmaren vara avstängd och helt nedkyld. Bryt sedan dess 12 V.
-2. Koppla minus först och sedan data via motstånden, men vänta med GPIO 20. Kontrollera att inget är kortslutet.
-3. Slå på värmarens 12 V och mät i punkten där GPIO 20 ska sitta. Den ska vara högst 3,3 V.
-4. Bryt värmarens 12 V igen, koppla in GPIO 20 och anslut USB.
-5. Slå på värmarens 12 V och starta loggen.
+1. Make sure the heater is off and fully cooled down. Then disconnect its 12 V.
+2. Connect negative first and then data through the resistors, but leave GPIO 20 for later. Check that nothing is shorted.
+3. Turn on the heater's 12 V and measure at the point where GPIO 20 will go. It must be at most 3.3 V.
+4. Disconnect the heater's 12 V again, connect GPIO 20 and plug in USB.
+5. Turn on the heater's 12 V and start the log.
 
-Koppla bort dataledningen om panelen beter sig konstigt.
+Disconnect the data wire if the panel behaves strangely.
 
-## Logga datakabeln
+## Logging the data line
 
-Programmet i `src/datalog` skriver ut varje meddelande på datakabeln med tid, tid sedan förra, längd och innehåll. Det sänder aldrig på kabeln. Mät kabeln och koppla in spänningsdelaren först.
+The program in `src/datalog` prints every message on the data line with time, time since the last one, length and content. It never transmits on the line. Measure the line and connect the voltage divider first.
 
 ```sh
 pio run -e datalog -t upload
@@ -347,62 +347,62 @@ mkdir -p logs
 pio device monitor -e datalog --quiet | tee logs/data-1.csv
 ```
 
-- Hastigheten är 25 000 baud. Ändra `DATALOG_BAUD` i `platformio.ini` om mätningen visar något annat.
-- Signalen ska vara hög i vila. Är den låg sätter du `DATALOG_INVERT` till 1.
-- Rapporteras mottagningsfel är hastigheten, polariteten eller kopplingen fel. Det är normalt när datakabeln inte är inkopplad men spänningsdelaren är det.
-- Anteckna klockslag för start, stopp och när skärmen tänds och släcks, så att loggen går att tolka.
+- The speed is 25,000 baud. Change `DATALOG_BAUD` in `platformio.ini` if the measurement shows something else.
+- The signal should be high when idle. If it is low, set `DATALOG_INVERT` to 1.
+- If receive errors are reported, the speed, polarity or wiring is wrong. This is normal when the voltage divider is connected but the data line is not.
+- Note the time of each start and stop, and when the screen turns on and off, so that the log can be interpreted.
 
 ## Plan
 
-1. Få igång varje sensor för sig på värmarenheten.
-2. Mät spänning och hastighet på datakabeln med oscilloskop.
-3. Logga datakabeln, ström och temperaturer under några starter och stopp med värmarens vanliga styrning.
-4. Tolka datakabeln och jämför med mätningarna. Välj sedan om start och stopp ska gå via datakabeln eller radion.
-5. Få radiolänken att fungera åt båda hållen och visa status på fjärrkontrollen.
-6. Spela in originalkontrollen med RTL-SDR och ta reda på frekvens, modulering och kod.
-7. Prova start och stopp med den valda metoden, på plats vid värmaren.
-8. Koppla ihop start och stopp med fjärrkontrollen och statusen.
+1. Get each sensor working separately on the heater unit.
+2. Measure the data line's voltage and speed with an oscilloscope.
+3. Log the data line, current and temperatures during a few starts and stops with the heater's normal controls.
+4. Decode the data line and compare it with the measurements. Then choose whether start and stop should use the data line or the radio.
+5. Get the radio link working in both directions and show the status on the remote.
+6. Record the original remote with an RTL-SDR and find its frequency, modulation and code.
+7. Try start and stop with the chosen method, on site by the heater.
+8. Connect start and stop to the remote and the status.
 
-## Att ta reda på
+## To find out
 
-- [ ] Värmarens modell och artikelnummer
-- [x] Värmaren har en egen fjärrkontroll på 433 MHz
-- [x] Originalkontrollens frekvens, modulering och kod
-- [x] Koden är fast
-- [x] Koden för ON/OFF är bekräftad
-- [x] Ett kort tryck ger 3-4 ramar
-- [ ] Ska start och stopp gå via datakabeln eller genom att imitera originalkontrollen?
-- [x] Originalkontrollen har samma knapp för start och stopp
-- [x] Ett kort tryck väcker skärmen, ett till startar eller stänger av
-- [x] Skärmen sitter på värmarens panel
-- [ ] Sänds samma signal vid båda trycken? (undersöks med RTL-SDR)
-- [ ] Hur länge är skärmen vaken efter ett tryck?
-- [ ] Hur snabbt syns start och stopp på strömmen?
-- [ ] Syns det på strömmen när skärmen tänds?
-- [ ] Hur ser strömmen ut vid avstängning? Glödstiftet kan gå igång även då och likna en start.
-- [ ] Vad ska värmarenheten göra om kontakten med fjärrkontrollen bryts när värmaren är igång?
-- [ ] Vilka ledningar går till panelen, och vilken är data?
-- [ ] Datakabelns spänning och hastighet
-- [ ] Syns status, felkoder och om skärmen är vaken på datakabeln?
-- [ ] Är shunten märkt 75 mV?
-- [x] Temperaturkortet är MAX6675
-- [ ] Önskad räckvidd
+- [ ] The heater's model and article number
+- [x] The heater has its own 433 MHz remote
+- [x] The original remote's frequency, modulation and code
+- [x] The code is fixed
+- [x] The ON/OFF code is confirmed
+- [x] A short press gives 3-4 frames
+- [ ] Should start and stop use the data line or imitate the original remote?
+- [x] The original remote has the same button for start and stop
+- [x] A short press wakes the screen, another starts or stops
+- [x] The screen is on the heater's panel
+- [ ] Is the same signal sent for both presses? (to be checked with the RTL-SDR)
+- [ ] How long does the screen stay awake after a press?
+- [ ] How quickly do start and stop show in the current?
+- [ ] Does the current show when the screen turns on?
+- [ ] What does the current look like at shutdown? The glow plug may run then too and look like a start.
+- [ ] What should the heater unit do if contact with the remote is lost while the heater is running?
+- [ ] Which wires go to the panel, and which one is data?
+- [ ] The data line's voltage and speed
+- [ ] Does the data line show the state, error codes and whether the screen is awake?
+- [ ] Is the shunt marked 75 mV?
+- [x] The temperature board is a MAX6675
+- [ ] Desired range
 
-## Säkerhet
+## Safety
 
-- Stäng av med värmarens eget stoppkommando, aldrig genom att bryta strömmen. Den måste få kyla ner sig.
-- Låt värmarens egna skydd vara kvar.
-- Ha en kolmonoxidvarnare där folk vistas.
-- Fjärrstart får bara användas när avgaserna leds ut och inget brännbart står nära.
+- Turn off with the heater's own stop command, never by cutting the power. It must be allowed to cool down.
+- Leave the heater's own protections in place.
+- Have a carbon monoxide alarm where people spend time.
+- Remote start may only be used when the exhaust is led outside and nothing flammable is nearby.
 
-## Referenser
+## References
 
-- Afterburner av Ray Jones, ett ESP32-projekt för liknande värmare. Om det passar den här modellen är inte kontrollerat.
+- Afterburner by Ray Jones, an ESP32 project for similar heaters. Whether it suits this model has not been checked.
 
-## Licens
+## Licence
 
 Copyright (C) 2026 lemssmel
 
-Projektet får användas, ändras och spridas enligt [GNU General Public License version 3](LICENSE) (GPL-3.0-only). Det lämnas utan garantier.
+The project may be used, changed and distributed under the [GNU General Public License version 3](LICENSE) (GPL-3.0-only). It comes without any warranty.
 
-Biblioteken som hämtas vid bygget har egna licenser: OneWire (MIT-liknande), DallasTemperature (LGPL) och Arduino-stödet för ESP32 (LGPL-2.1-or-later).
+The libraries fetched during the build have their own licences: OneWire (MIT-like), DallasTemperature (LGPL) and Arduino support for the ESP32 (LGPL-2.1-or-later).

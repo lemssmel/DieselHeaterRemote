@@ -1,21 +1,21 @@
 #pragma once
 #include <cstdint>
 
-// Omräkning från sensorernas råvärden. Ingen hårdvara, så det går att testa på datorn.
+// Conversion from raw sensor values. No hardware, so it can be tested on a computer.
 namespace convert {
 
-// Shunten: 50 A ger 75 mV. Ändra här om märkningen är en annan.
+// The shunt: 50 A gives 75 mV. Change this if yours is marked differently.
 constexpr float ShuntAmps = 50.0f;
 constexpr float ShuntMillivolts = 75.0f;
 
-// INA226: 2,5 uV per steg över shunten, 1,25 mV per steg för spänningen.
+// INA226: 2.5 uV per step across the shunt, 1.25 mV per step for the voltage.
 constexpr float current(int16_t raw) { return raw * 0.0025f * ShuntAmps / ShuntMillivolts; }
 constexpr float busVoltage(uint16_t raw) { return raw * 0.00125f; }
 
 enum class Thermocouple { Ok, Open, NoReply };
 
-// MAX6675: bit 15 och 1 är alltid 0, bit 14-3 är temperaturen i steg om 0,25 grader,
-// bit 2 är 1 när termoelementet inte är anslutet.
+// MAX6675: bits 15 and 1 are always 0, bits 14-3 are the temperature in steps of 0.25 degrees,
+// bit 2 is 1 when the thermocouple is not connected.
 inline Thermocouple thermocoupleStatus(uint16_t raw) {
     if (raw & 0x8002) return Thermocouple::NoReply;
     return raw & 0x0004 ? Thermocouple::Open : Thermocouple::Ok;

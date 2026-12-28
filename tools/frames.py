@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Avkodar originalkontrollens ramar direkt ur IQ-inspelningar (.cu8, 1 Msps).
+"""Decodes the original remote's frames directly from IQ recordings (.cu8, 1 Msps).
 
-Användning: python3 tools/frames.py private/recordings/*.cu8
+Usage: python3 tools/frames.py private/recordings/*.cu8
 
-Visar knappens namn om koden finns i include/heater_codes.hpp, annars OKÄND.
+Shows the button's name if the code is in include/heater_codes.hpp, otherwise UNKNOWN.
 """
 import collections
 import pathlib
@@ -13,7 +13,7 @@ import sys
 import numpy as np
 
 BITS = 33
-FRAME_GAP = 1600  # us. Pausen mellan två bitar är högst cirka 750 us.
+FRAME_GAP = 1600  # us. The gap between two bits is at most about 750 us.
 
 
 def known_codes():
@@ -24,7 +24,7 @@ def known_codes():
 
 
 def pulses(path):
-    """Start och slut för varje puls, i us."""
+    """Start and end of every pulse, in us."""
     iq = np.fromfile(path, dtype=np.uint8).astype(np.float32) - 127.5
     level = np.hypot(iq[0::2], iq[1::2][:len(iq[0::2])])
     level = np.convolve(level, np.ones(40) / 40, "same")
@@ -56,9 +56,9 @@ for path in sys.argv[1:]:
     count = collections.Counter()
     for bits in frames(path):
         if len(bits) != BITS:
-            count["ofullständig"] += 1
+            count["incomplete"] += 1
         else:
-            count["störd" if "?" in bits else codes.get(bits, "OKÄND")] += 1
+            count["disturbed" if "?" in bits else codes.get(bits, "UNKNOWN")] += 1
     total += count
-    print(pathlib.Path(path).name, ", ".join(f"{name}: {n}" for name, n in count.items()) or "ingen tydlig signal")
-print("Totalt:", ", ".join(f"{name}: {n}" for name, n in total.items()) or "inget")
+    print(pathlib.Path(path).name, ", ".join(f"{name}: {n}" for name, n in count.items()) or "no clear signal")
+print("Total:", ", ".join(f"{name}: {n}" for name, n in total.items()) or "nothing")

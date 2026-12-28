@@ -55,9 +55,9 @@ void test_full_cycle() {
         TEST_ASSERT_TRUE(r.until(State::Off, 10));
         TEST_ASSERT_FALSE(r.unit.request(Request::Stop, r.now));
         TEST_ASSERT_TRUE(r.unit.request(Request::Start, r.now));
-        TEST_ASSERT_FALSE(r.unit.request(Request::Start, r.now)); // Upptagen
+        TEST_ASSERT_FALSE(r.unit.request(Request::Start, r.now)); // Busy
         TEST_ASSERT_TRUE(r.until(State::Starting, 15));
-        TEST_ASSERT_EQUAL(2, r.presses); // Skärmen var släckt
+        TEST_ASSERT_EQUAL(2, r.presses); // The screen was off
         TEST_ASSERT_TRUE(r.until(State::Running, 60));
         r.run(120);
         STATE(Running, r);
@@ -78,7 +78,7 @@ void test_full_cycle() {
 void test_screen_already_on() {
     Rig r;
     r.until(State::Off, 10);
-    r.heater.press(r.now); // Någon tände skärmen
+    r.heater.press(r.now); // Someone turned on the screen
     TEST_ASSERT_TRUE(r.unit.request(Request::Start, r.now));
     r.run(10);
     ACTUAL(Starting, r);
@@ -104,7 +104,7 @@ void test_heater_does_not_hear() {
     r.run(18);
     TEST_ASSERT_FALSE(r.unit.ready());
     r.run(300);
-    TEST_ASSERT_EQUAL(2, r.presses); // Aldrig fler av sig själv
+    TEST_ASSERT_EQUAL(2, r.presses); // Never more on its own
     TEST_ASSERT_TRUE(r.unit.ready());
     STATE(Off, r);
 }
@@ -119,12 +119,12 @@ void test_failed_start() {
     STATE(Fault, r);
     TEST_ASSERT_FALSE(r.unit.request(Request::Start, r.now));
     r.heater.lights = true;
-    r.heater.press(r.now); // Startas på plats
+    r.heater.press(r.now); // Started on site
     r.heater.press(r.now);
     TEST_ASSERT_TRUE(r.until(State::Running, 90));
 }
 
-// Kommandot ges i samma ögonblick som det förra är klart.
+// The command is given at the very moment the last one is finished.
 void test_stop_during_start() {
     Rig r;
     r.until(State::Off, 10);
@@ -135,7 +135,7 @@ void test_stop_during_start() {
     TEST_ASSERT_TRUE(r.unit.request(Request::Stop, r.now));
     r.run(60);
     ACTUAL(Off, r);
-    STATE(Off, r); // Inte ett fel
+    STATE(Off, r); // Not a fault
 }
 
 void test_used_from_the_panel() {
@@ -171,14 +171,14 @@ void test_missing_sensor() {
     r.running();
     r.sensors = false;
     r.run(4);
-    STATE(Running, r); // Ett kort avbrott gör inget
+    STATE(Running, r); // A short interruption is harmless
     r.run(2);
     STATE(Unknown, r);
     TEST_ASSERT_FALSE(r.unit.request(Request::Stop, r.now));
     r.sensors = true;
     TEST_ASSERT_TRUE(r.until(State::Running, 40));
 
-    TEST_ASSERT_TRUE(r.unit.request(Request::Stop, r.now)); // Försvinner mitt i ett kommando
+    TEST_ASSERT_TRUE(r.unit.request(Request::Stop, r.now)); // Lost in the middle of a command
     r.step();
     r.sensors = false;
     r.run(60);

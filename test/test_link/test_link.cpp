@@ -44,7 +44,7 @@ void test_siphash_reference() {
     uint8_t key[16], data[15];
     for (int i = 0; i < 16; ++i) key[i] = uint8_t(i);
     for (int i = 0; i < 15; ++i) data[i] = uint8_t(i);
-    TEST_ASSERT_TRUE(siphash(key, data, 15) == 0xa129ca6149be45e5ULL); // Från specifikationen
+    TEST_ASSERT_TRUE(siphash(key, data, 15) == 0xa129ca6149be45e5ULL); // From the specification
     TEST_ASSERT_TRUE(siphash(key, data, 0) == 0x726fdb47dd0e0e31ULL);
 }
 
@@ -68,16 +68,16 @@ void test_status_values() {
 
 void test_lost_answer_executes_once() {
     Pair p;
-    TEST_ASSERT_FALSE(p.remote.command(Request::Start, 0)); // Ingen biljett än
+    TEST_ASSERT_FALSE(p.remote.command(Request::Start, 0)); // No token yet
     p.contact(State::Off, 0);
     TEST_ASSERT_TRUE(p.remote.command(Request::Start, 100));
     TEST_ASSERT_FALSE(p.remote.command(Request::Start, 100));
     TEST_ASSERT_TRUE(p.ask(100));
     TEST_ASSERT_TRUE(p.reply(State::Off, 100));
-    TEST_ASSERT_TRUE(p.execute == Request::Start); // Svaret tappas
+    TEST_ASSERT_TRUE(p.execute == Request::Start); // The answer is lost
     TEST_ASSERT_FALSE(p.ask(300));
     TEST_ASSERT_TRUE(p.ask(400));
-    TEST_ASSERT_TRUE(p.reply(State::Off, 400)); // Värmaren har inte hunnit reagera
+    TEST_ASSERT_TRUE(p.reply(State::Off, 400)); // The heater has not had time to react
     TEST_ASSERT_TRUE(p.execute == Request::None);
     p.remote.receive(p.answer, 400);
     RESULT(Accepted, p.remote);
@@ -89,7 +89,7 @@ void test_wrong_state_is_rejected() {
     p.contact(State::Off, 0);
     p.remote.command(Request::Start, 10);
     p.ask(10);
-    TEST_ASSERT_TRUE(p.reply(State::Starting, 10)); // Startad från panelen
+    TEST_ASSERT_TRUE(p.reply(State::Starting, 10)); // Started from the panel
     TEST_ASSERT_TRUE(p.execute == Request::None);
     p.remote.receive(p.answer, 10);
     RESULT(Rejected, p.remote);
@@ -115,13 +115,13 @@ void test_replay_does_nothing() {
     const Packet recorded = p.question;
     p.reply(State::Off, 10);
     p.remote.receive(p.answer, 10);
-    // Senare, när värmaren är avstängd igen
+    // Later, when the heater is off again
     for (uint32_t now = 1000; now < 60000; now += 7000) {
         p.question = recorded;
         p.reply(State::Off, now);
         TEST_ASSERT_TRUE(p.execute == Request::None);
     }
-    // Även efter ett nytt utfört kommando
+    // Also after another command has been run
     p.contact(State::Running, 60000);
     p.remote.command(Request::Stop, 60010);
     p.ask(60010);
@@ -136,7 +136,7 @@ void test_delayed_command_expires() {
     Pair p;
     p.contact(State::Off, 0);
     p.remote.command(Request::Start, 10);
-    p.ask(10); // Stoppas av någon och spelas upp senare
+    p.ask(10); // Blocked by someone and replayed later
     TEST_ASSERT_TRUE(p.reply(State::Off, radiolink::Heater::ExpireMs));
     TEST_ASSERT_TRUE(p.execute == Request::None);
 }
@@ -149,7 +149,7 @@ void test_no_answer() {
     for (uint32_t now = 100; now < 1700; now += 10) sent += p.ask(now);
     TEST_ASSERT_EQUAL(radiolink::Remote::Attempts, sent);
     RESULT(NoAnswer, p.remote);
-    TEST_ASSERT_FALSE(p.remote.command(Request::Start, 1700)); // Kräver ny kontakt
+    TEST_ASSERT_FALSE(p.remote.command(Request::Start, 1700)); // Needs new contact
 }
 
 void test_damaged_and_foreign_messages() {
@@ -187,7 +187,7 @@ void test_old_answer_is_ignored() {
     TEST_ASSERT_FALSE(p.remote.status().received);
 }
 
-// Tusen omgångar med hälften av alla meddelanden borta: aldrig mer än en utförd gång per kommando.
+// A thousand rounds with half of all messages lost: a command is never run more than once.
 void test_lossy_radio() {
     srand(1);
     Pair p;
@@ -213,7 +213,7 @@ void test_lossy_radio() {
             ++accepted;
         }
     }
-    TEST_ASSERT_TRUE(accepted > 600); // Väntat: ungefär 76 %
+    TEST_ASSERT_TRUE(accepted > 600); // Expected: about 76 %
 }
 
 int main() {

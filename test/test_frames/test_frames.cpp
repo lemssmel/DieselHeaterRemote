@@ -6,7 +6,7 @@ void tearDown() {}
 
 void test_gap_ends_frame() {
     FrameSplitter f(2000);
-    TEST_ASSERT_FALSE(f.ready(5000)); // Tomt
+    TEST_ASSERT_FALSE(f.ready(5000)); // Empty
     for (int i = 0; i < 24; ++i) {
         f.add(uint8_t(i), 1000 + i * 400);
         TEST_ASSERT_FALSE(f.ready(1000 + i * 400 + 399));
@@ -25,7 +25,7 @@ void test_full_buffer_is_ready() {
     FrameSplitter f(2000);
     for (size_t i = 0; i < FrameSplitter::Capacity; ++i) f.add(0x55, 100);
     TEST_ASSERT_TRUE(f.ready(100));
-    f.add(0xAA, 100); // Får inte skriva utanför
+    f.add(0xAA, 100); // Must not write out of bounds
     TEST_ASSERT_EQUAL(FrameSplitter::Capacity, f.size());
 }
 

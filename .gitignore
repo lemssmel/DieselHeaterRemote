@@ -1,7 +1,7 @@
 .pio/
 logs/
 
-# Originalkontrollens koder och inspelningar. Med dem kan någon annan styra värmaren.
+# The original remote's codes and recordings. Anyone who has them can control the heater.
 private/
 include/heater_codes.hpp
 *.cu8

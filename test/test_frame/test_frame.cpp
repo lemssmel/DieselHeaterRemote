@@ -6,7 +6,7 @@ using namespace heater;
 void setUp() {}
 void tearDown() {}
 
-// Påhittad kod, inte en riktig: 1010 0101 1100 0011 1111 0000 0000 1111 1
+// Made-up code, not a real one: 1010 0101 1100 0011 1111 0000 0000 1111 1
 static const uint64_t Example = 0xA5C3F00F8;
 
 void test_pulses() {
@@ -22,14 +22,14 @@ void test_pulses() {
 void test_frame_period() {
     uint32_t total = 0;
     for (size_t i = 0; i < FrameBits; ++i) total += pulse(Example, i).onUs + pulse(Example, i).offUs;
-    TEST_ASSERT_EQUAL_UINT32(39442, total); // Uppmätt: ungefär 39,41 ms
+    TEST_ASSERT_EQUAL_UINT32(39442, total); // Measured: about 39.41 ms
 }
 
 void test_valid_code() {
     TEST_ASSERT_TRUE(validCode(Example));
     TEST_ASSERT_FALSE(validCode(0));
-    TEST_ASSERT_FALSE(validCode(Example | 1));           // Mer än 33 bitar
-    TEST_ASSERT_FALSE(validCode(0x1000000000ULL));       // Mer än nio hexsiffror
+    TEST_ASSERT_FALSE(validCode(Example | 1));           // More than 33 bits
+    TEST_ASSERT_FALSE(validCode(0x1000000000ULL));       // More than nine hex digits
 }
 
 int main() {

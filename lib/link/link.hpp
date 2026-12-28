@@ -4,22 +4,22 @@
 
 #include "model.hpp"
 
-// Radiolänken mellan fjärrkontrollen och värmarenheten, utan själva radion.
+// The radio link between the remote and the heater unit, without the radio itself.
 //
-// Fjärrkontrollen frågar och värmarenheten svarar alltid med sin status:
+// The remote asks and the heater unit always answers with its status:
 //   Poll    -> Status
-//   Command -> Status med resultatet
+//   Command -> Status with the result
 //
-// - Varje meddelande är signerat med en gemensam nyckel. Innehållet är inte hemligt.
-// - Varje fråga har ett slumptal som svaret upprepar, så gamla svar går inte att spela upp igen.
-// - Varje status har en engångsbiljett som ett kommando måste innehålla. Den byts efter varje
-//   utfört kommando och blir för gammal, så ett inspelat kommando fungerar inte senare.
-// - Tappas svaret sänds samma kommando igen, men värmarenheten utför det bara en gång.
+// - Every message is signed with a shared key. The content is not secret.
+// - Every question has a random number that the answer repeats, so old answers cannot be replayed.
+// - Every status has a one-time token that a command must contain. It changes after every
+//   command that is run and it expires, so a recorded command does not work later.
+// - If the answer is lost, the same command is sent again, but the heater unit runs it only once.
 namespace radiolink {
 
 struct Key {
     uint8_t bytes[16];
-    bool valid() const { // Bara nollor betyder att nyckeln saknas.
+    bool valid() const { // All zeros means the key is missing.
         for (uint8_t b : bytes)
             if (b) return true;
         return false;
@@ -34,9 +34,9 @@ struct Packet {
 
 enum class Result : uint8_t {
     None,
-    Accepted,  // Värmarenheten har tagit emot kommandot
-    Rejected,  // Statusen eller biljetten stämde inte, inget är sänt till värmaren
-    NoAnswer,  // Inget svar. Kommandot kan ändå ha kommit fram
+    Accepted,  // The heater unit has received the command
+    Rejected,  // Wrong state, token or timing. Nothing was sent to the heater
+    NoAnswer,  // No answer. The command may still have arrived
 };
 
 class Remote {
@@ -47,9 +47,9 @@ public:
 
     explicit Remote(const Key &key) : key_(key) {}
 
-    // Falskt om det inte finns någon biljett eller om ett kommando redan är på väg.
+    // False if there is no token or if a command is already on its way.
     bool command(model::Request request, uint32_t now);
-    // Sant när packet ska sändas nu. random är ett nytt slumptal för varje anrop.
+    // True when packet must be sent now. random is a new random number for every call.
     bool transmit(uint32_t now, uint32_t random, Packet &packet);
     void receive(const Packet &packet, uint32_t now);
 
@@ -69,13 +69,13 @@ private:
 
 class Heater {
 public:
-    static constexpr uint32_t RenewMs = 5000;   // Äldre biljetter byts vid nästa fråga
-    static constexpr uint32_t ExpireMs = 20000; // Äldre biljetter gäller inte
+    static constexpr uint32_t RenewMs = 5000;   // Older tokens are replaced at the next question
+    static constexpr uint32_t ExpireMs = 20000; // Older tokens are not valid
 
     explicit Heater(const Key &key) : key_(key) {}
 
-    // Sant när reply ska sändas. execute är kommandot som ska utföras, oftast None.
-    // ready är falskt medan ett tidigare kommando pågår, och då avvisas nya.
+    // True when reply must be sent. execute is the command to run, usually None.
+    // ready is false while an earlier command is in progress, and new ones are then rejected.
     bool receive(const Packet &packet, const model::Status &status, bool ready, uint32_t now, uint32_t random,
                  Packet &reply, model::Request &execute);
 
@@ -83,7 +83,7 @@ private:
     Key key_;
     bool haveToken_ = false, haveLast_ = false;
     uint32_t token_ = 0, issuedAt_ = 0;
-    uint32_t lastToken_ = 0, lastNonce_ = 0; // Senast utförda kommando
+    uint32_t lastToken_ = 0, lastNonce_ = 0; // The last command that was run
 };
 
 } // namespace radiolink

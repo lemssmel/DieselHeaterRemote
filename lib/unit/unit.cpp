@@ -8,7 +8,7 @@ namespace unit {
 void Unit::enter(Heater state, uint32_t now) {
     state_ = state;
     enteredAt_ = now;
-    started_ = false; // Temperaturerna börjar om med nästa mätning
+    started_ = false; // The temperatures start over with the next sample
 }
 
 void Unit::estimate(const Sample &s, uint32_t now) {
@@ -20,7 +20,7 @@ void Unit::estimate(const Sample &s, uint32_t now) {
     }
     if (missing_) {
         missing_ = false;
-        activeAt_ = now; // Vi vet inte vad som hände under avbrottet
+        activeAt_ = now; // We do not know what happened in between
         if (state_ == Heater::Unknown) enter(Heater::Unknown, now);
     }
     const bool active = s.amps > limits_.activeAmps;
@@ -54,7 +54,7 @@ void Unit::estimate(const Sample &s, uint32_t now) {
         if (on) enter(Heater::Starting, now);
         break;
     case Heater::Starting:
-        if (off || now - enteredAt_ >= limits_.startMs) enter(Heater::Fault, now); // Tände inte
+        if (off || now - enteredAt_ >= limits_.startMs) enter(Heater::Fault, now); // Did not ignite
         else if (s.exhaustC >= limits_.litC && s.exhaustC >= lowest_ + limits_.litRiseC)
             enter(Heater::Running, now);
         break;
@@ -66,7 +66,7 @@ void Unit::estimate(const Sample &s, uint32_t now) {
         if (off) enter(stopped, now);
         else if (s.exhaustC >= lowest_ + limits_.reheatC) enter(Heater::Running, now);
         break;
-    case Heater::Fault: // Kvar tills någon har startat värmaren på plats
+    case Heater::Fault: // Stays until someone has started the heater on site
         if (off) idleInFault_ = true;
         if (on && idleInFault_) enter(Heater::Starting, now);
         break;
@@ -81,12 +81,12 @@ bool Unit::request(Request request, uint32_t now) {
     return true;
 }
 
-// Första trycket tänder panelens skärm och det andra startar eller stänger av. Är skärmen redan
-// tänd räcker det första. Därför sänds det andra bara om värmaren inte har reagerat.
+// The first press turns on the panel's screen and the second starts or stops the heater. If the
+// screen is already on, the first is enough. The second is sent only if the heater did not react.
 bool Unit::press(const Sample &s, uint32_t now) {
     if (std::isnan(s.amps)) return false;
 
-    if (phase_ == Phase::Idle) { // Normal ström att jämföra med, medelvärde över ungefär 10 s
+    if (phase_ == Phase::Idle) { // Normal current to compare with, averaged over about 10 s
         const float dt = haveAverage_ ? (now - averagedAt_) / 1000.0f : 0;
         average_ = haveAverage_ ? average_ + (s.amps - average_) * (dt < 10 ? dt / 10 : 1) : s.amps;
         haveAverage_ = true;
@@ -106,7 +106,7 @@ bool Unit::press(const Sample &s, uint32_t now) {
             phase_ = Phase::Idle;
             return false;
         }
-        if (!haveAverage_) average_ = s.amps; // Direkt efter ett tidigare kommando
+        if (!haveAverage_) average_ = s.amps; // Right after an earlier command
         next(Phase::First, now);
         return true;
     }
@@ -122,8 +122,8 @@ bool Unit::press(const Sample &s, uint32_t now) {
         return false;
     }
     if (phase_ == Phase::First && now - phaseAt_ >= limits_.firstMs) {
-        if (reaction) return false; // Vänta tills reaktionen är säker
-        if (request_ != model::allowed(state_)) { // Någon annan hann före, eller en sensor saknas
+        if (reaction) return false; // Wait until the reaction is certain
+        if (request_ != model::allowed(state_)) { // Someone else got there first, or a sensor is missing
             next(Phase::Quiet, now);
             return false;
         }

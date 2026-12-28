@@ -24,7 +24,7 @@ void test_start_needs_yes() {
     menu.press(Button::Ok, 10);
     SCREEN(Confirm, menu);
     TEST_ASSERT_FALSE(menu.yesSelected());
-    menu.press(Button::Ok, 20); // Nej är förvalt
+    menu.press(Button::Ok, 20); // No is preselected
     SCREEN(Status, menu);
     REQUEST(None, menu);
 
@@ -33,7 +33,7 @@ void test_start_needs_yes() {
     menu.press(Button::Ok, 50);
     SCREEN(Waiting, menu);
     REQUEST(Start, menu);
-    REQUEST(None, menu); // Bara en gång
+    REQUEST(None, menu); // Only once
     menu.press(Button::Ok, 60);
     menu.press(Button::Ok, 70);
     REQUEST(None, menu);
@@ -72,7 +72,7 @@ void test_old_status_is_unknown() {
     status(menu, Heater::Off, 0);
     menu.press(Button::Ok, Ui::ContactMs - 10);
     menu.press(Button::Up, Ui::ContactMs - 5);
-    menu.press(Button::Ok, Ui::ContactMs); // Kontakten bryts innan frågan besvaras
+    menu.press(Button::Ok, Ui::ContactMs); // Contact is lost before the question is answered
     REQUEST(None, menu);
     TEST_ASSERT_TRUE(menu.heater(Ui::ContactMs) == Heater::Unknown);
 }
@@ -82,7 +82,7 @@ void test_state_change_cancels_question() {
     status(menu, Heater::Off, 0);
     menu.press(Button::Ok, 10);
     menu.press(Button::Up, 20);
-    status(menu, Heater::Starting, 30); // Startad från panelen
+    status(menu, Heater::Starting, 30); // Started from the panel
     SCREEN(Status, menu);
     REQUEST(None, menu);
 }
@@ -99,13 +99,13 @@ void test_no_reaction() {
     status(menu, Heater::Off, 10 + Ui::ReactionMs);
     SCREEN(Message, menu);
     TEST_ASSERT_TRUE(menu.message() == Message::NoReaction);
-    REQUEST(None, menu); // Inget nytt försök av sig själv
+    REQUEST(None, menu); // No automatic retry
 }
 
 void test_rejected() {
     Ui menu;
     status(menu, Heater::Off, 0);
-    menu.reject(5); // Ingen fråga på väg
+    menu.reject(5); // No command on its way
     SCREEN(Status, menu);
     menu.press(Button::Ok, 10);
     menu.press(Button::Up, 10);
@@ -120,11 +120,11 @@ void test_sleep_and_wake() {
     status(menu, Heater::Off, 0);
     status(menu, Heater::Off, Ui::SleepMs);
     SCREEN(Asleep, menu);
-    menu.press(Button::Ok, Ui::SleepMs + 10); // Tänder bara
+    menu.press(Button::Ok, Ui::SleepMs + 10); // Only turns on
     SCREEN(Status, menu);
     status(menu, Heater::Off, 2 * Ui::SleepMs + 10);
     SCREEN(Asleep, menu);
-    status(menu, Heater::Fault, 2 * Ui::SleepMs + 20); // Ett fel väcker skärmen
+    status(menu, Heater::Fault, 2 * Ui::SleepMs + 20); // A fault wakes the display
     SCREEN(Message, menu);
 }
 

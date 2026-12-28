@@ -1,5 +1,5 @@
-// Loggar värmarens datakabel som CSV. Sänder aldrig på kabeln.
-// Rader som börjar med # är meddelanden.
+// Logs the heater's data line as CSV. Never transmits on it.
+// Lines that start with # are messages.
 #include <Arduino.h>
 #include <driver/gpio.h>
 
@@ -14,12 +14,12 @@
 #endif
 
 namespace {
-// Tystnad som avslutar ett meddelande: fem tecken à tio bitar, 2 ms vid 25 000 baud.
+// Silence that ends a message: five characters of ten bits, 2 ms at 25,000 baud.
 constexpr uint32_t GapUs = 50000000UL / DATALOG_BAUD;
 constexpr uint32_t ReportMs = 5000;
 
 FrameSplitter frames(GapUs);
-volatile uint32_t lineErrors = 0; // Ram- och avbrottsfel: fel hastighet, polaritet eller koppling
+volatile uint32_t lineErrors = 0; // Framing and break errors: wrong speed, polarity or wiring
 volatile uint32_t lostData = 0;
 
 void onError(hardwareSerial_error_t error) {
@@ -41,21 +41,21 @@ void printFrame() {
 } // namespace
 
 void setup() {
-    Serial.setTxBufferSize(4096); // Utskriften ska inte fördröja mottagningen.
+    Serial.setTxBufferSize(4096); // Printing must not delay reception.
     Serial.begin(115200);
 
     Serial1.setRxBufferSize(1024);
     Serial1.onReceiveError(onError);
-    // Sändarpinne -1: serieporten får ingen utgång.
+    // Transmit pin -1: the serial port gets no output.
     Serial1.begin(DATALOG_BAUD, SERIAL_8N1, PinHeaterData, -1, DATALOG_INVERT);
-    Serial1.setRxFIFOFull(1); // Ett tecken i taget, så att pauserna syns.
-    // Den inbyggda pull-upen skulle höja den låga nivån efter spänningsdelaren för mycket.
+    Serial1.setRxFIFOFull(1); // One character at a time, so that the gaps are visible.
+    // The built-in pull-up would raise the low level after the voltage divider too much.
     gpio_set_pull_mode(gpio_num_t(PinHeaterData), GPIO_FLOATING);
 
-    delay(2000); // Tid för datorn att öppna serieporten.
+    delay(2000); // Time for the computer to open the serial port.
     while (Serial1.available()) Serial1.read();
     Serial.printf("# DieselHeaterRemote datalog. %d baud, 8N1, %s\n", DATALOG_BAUD,
-                  DATALOG_INVERT ? "inverterad" : "normal");
+                  DATALOG_INVERT ? "inverted" : "normal");
     Serial.println("time_ms,since_last_ms,length,data");
 }
 
@@ -71,9 +71,9 @@ void loop() {
     lastReport = millis();
     const uint32_t errors = lineErrors, lost = lostData;
     if (errors != reportedErrors)
-        Serial.printf("# %lu mottagningsfel. Kontrollera hastighet, polaritet och koppling.\n",
+        Serial.printf("# %lu receive errors. Check speed, polarity and wiring.\n",
                       (unsigned long)(errors - reportedErrors));
-    if (lost != reportedLost) Serial.println("# Data har gått förlorad.");
+    if (lost != reportedLost) Serial.println("# Data was lost.");
     reportedErrors = errors;
     reportedLost = lost;
 }

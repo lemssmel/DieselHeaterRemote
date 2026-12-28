@@ -10,7 +10,7 @@ void test_current() {
     TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, current(0));
     TEST_ASSERT_FLOAT_WITHIN(0.001f, 50.0f, current(30000));   // 75 mV
     TEST_ASSERT_FLOAT_WITHIN(0.001f, 10.0f, current(6000));    // 15 mV
-    TEST_ASSERT_FLOAT_WITHIN(0.001f, -10.0f, current(-6000));  // Shunten är vänd
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, -10.0f, current(-6000));  // The shunt is reversed
 }
 
 void test_bus_voltage() {

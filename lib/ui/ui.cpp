@@ -6,7 +6,7 @@ void Ui::choose(uint32_t now) {
     const Heater state = heater(now);
     pending_ = model::allowed(state);
     if (pending_ != Request::None) {
-        yes_ = pending_ == Request::Stop; // En start ska vara ett medvetet val.
+        yes_ = pending_ == Request::Stop; // Starting must be a deliberate choice.
         screen_ = Screen::Confirm;
     } else if (!contact(now)) {
         show(Message::NoContact);
@@ -23,7 +23,7 @@ void Ui::press(Button button, uint32_t now) {
     update(now);
     lastPress_ = now;
     switch (screen_) {
-    case Screen::Asleep: // Första trycket tänder bara skärmen.
+    case Screen::Asleep: // The first press only turns on the display.
         screen_ = Screen::Status;
         break;
     case Screen::Status:
@@ -42,7 +42,7 @@ void Ui::press(Button button, uint32_t now) {
             screen_ = Screen::Status;
         }
         break;
-    case Screen::Waiting: // Inget nytt kommando förrän det förra är avgjort.
+    case Screen::Waiting: // No new command until the last one is settled.
         break;
     case Screen::Message:
         screen_ = Screen::Status;
@@ -53,7 +53,7 @@ void Ui::press(Button button, uint32_t now) {
 void Ui::update(uint32_t now) {
     const Heater state = heater(now);
 
-    // Statusen kan ändras medan frågan visas, till exempel från värmarens egen panel.
+    // The state can change while the question is shown, for example from the heater's own panel.
     if (screen_ == Screen::Confirm && model::allowed(state) != pending_) screen_ = Screen::Status;
 
     if (screen_ == Screen::Waiting) {
@@ -69,7 +69,7 @@ void Ui::update(uint32_t now) {
         }
     }
 
-    // Ett nytt fel visas även om skärmen är släckt.
+    // A new fault is shown even if the display is off.
     if (state == Heater::Fault && previous_ != Heater::Fault) {
         show(Message::Fault);
         lastPress_ = now;

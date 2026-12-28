@@ -2,14 +2,14 @@
 #include <cstddef>
 #include <cstdint>
 
-// Delar upp en ström av tecken i meddelanden. En tyst paus avslutar ett meddelande.
+// Splits a stream of bytes into messages. A silent gap ends a message.
 class FrameSplitter {
 public:
     static constexpr size_t Capacity = 64;
 
     explicit FrameSplitter(uint32_t gapUs) : gapUs_(gapUs) {}
 
-    // Sant när det finns ett färdigt meddelande. Läs det och anropa clear() före nästa add().
+    // True when a message is complete. Read it and call clear() before the next add().
     bool ready(uint32_t nowUs) const {
         return size_ == Capacity || (size_ > 0 && uint32_t(nowUs - lastUs_) >= gapUs_);
     }

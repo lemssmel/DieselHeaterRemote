@@ -3,7 +3,7 @@
 
 #include "model.hpp"
 
-// Fjärrkontrollens menyer. Ingen hårdvara, så allt går att testa på datorn.
+// The remote's menus. No hardware, so everything can be tested on a computer.
 namespace ui {
 
 using model::Heater;
@@ -16,19 +16,19 @@ enum class Message : uint8_t { NoContact, UnknownStatus, Cooling, Fault, NoReact
 
 class Ui {
 public:
-    static constexpr uint32_t ContactMs = 15000; // Äldre rapporter räknas inte.
+    static constexpr uint32_t ContactMs = 15000; // Older reports do not count.
     static constexpr uint32_t SleepMs = 30000;
-    static constexpr uint32_t ReactionMs = 45000; // Preliminärt, bestäms från loggarna.
+    static constexpr uint32_t ReactionMs = 45000; // Preliminary, to be set from the logs.
 
     void setStatus(const Status &status) { status_ = status; }
     void press(Button button, uint32_t now);
-    void update(uint32_t now); // Anropas ofta, även utan knapptryck.
-    Request takeRequest();     // Kommandot som ska sändas, en enda gång.
-    void reject(uint32_t now); // Värmarenheten utförde inte kommandot.
+    void update(uint32_t now); // Called often, also without button presses.
+    Request takeRequest();     // The command to send, only once.
+    void reject(uint32_t now); // The heater unit did not run the command.
 
     Screen screen() const { return screen_; }
     Message message() const { return message_; }
-    Request pending() const { return pending_; } // Vid Confirm och Waiting.
+    Request pending() const { return pending_; } // During Confirm and Waiting.
     bool yesSelected() const { return yes_; }
     const Status &status() const { return status_; }
     bool contact(uint32_t now) const { return status_.received && now - status_.receivedMs < ContactMs; }

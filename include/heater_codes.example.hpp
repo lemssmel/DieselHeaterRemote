@@ -1,11 +1,11 @@
 #pragma once
 #include <cstdint>
 
-// Kopiera till heater_codes.hpp och fyll i originalkontrollens koder.
-// heater_codes.hpp ignoreras av Git. Lägg aldrig koderna i den här filen.
+// Copy to heater_codes.hpp and fill in the original remote's codes.
+// Git ignores heater_codes.hpp. Never put the codes in this file.
 //
-// Koden är 33 bitar, skriven som rtl_433 visar den: nio hexsiffror, där de tre sista bitarna är 0.
-// 0 betyder att koden saknas, och då vägrar programmet att sända.
+// A code is 33 bits, written as rtl_433 shows it: nine hex digits, where the last three bits are 0.
+// 0 means the code is missing, and the program then refuses to transmit.
 constexpr uint64_t CodeOnOff = 0;
 constexpr uint64_t CodeM = 0;
 constexpr uint64_t CodeUp = 0;

@@ -2,17 +2,17 @@
 #include <cmath>
 #include <cstdint>
 
-// Låtsasvärmare med panel för tester och simulator. Den har samma ON/OFF-knapp som
-// originalkontrollen: första trycket tänder skärmen, nästa startar eller stänger av.
-// Ström, temperaturer och tider är påhittade, och starten går fortare än i verkligheten.
+// Pretend heater with a panel, for tests and the simulator. It has the same ON/OFF button as
+// the original remote: the first press turns on the screen, the next starts or stops the heater.
+// Current, temperatures and times are made up, and it starts faster than a real heater.
 class FakeHeater {
 public:
     enum class State : uint8_t { Off, Starting, Running, Cooling };
 
-    uint32_t screenMs = 10000;  // Så länge är skärmen tänd
-    bool shutdownGlow = true;   // Glödstiftet går även vid avstängning
-    bool lights = true;         // Tänder vid start
-    bool deaf = false;          // Hör inte radion
+    uint32_t screenMs = 10000;  // How long the screen stays on
+    bool shutdownGlow = true;   // The glow plug also runs at shutdown
+    bool lights = true;         // Ignites when started
+    bool deaf = false;          // Does not hear the radio
     float airC = 7.5f, exhaustC = 8;
 
     void press(uint32_t now) {
@@ -35,7 +35,7 @@ public:
             exhaustC += (target - exhaustC) * 0.1f / seconds;
             airC += ((state_ == State::Running ? 24.0f : 7.5f) - airC) * 0.1f / 60;
             if (state_ == State::Starting && exhaustC > 70) enter(State::Running, time_);
-            if (state_ == State::Starting && !lights && in > 60000) enter(State::Off, time_); // Ger upp
+            if (state_ == State::Starting && !lights && in > 60000) enter(State::Off, time_); // Gives up
             if (state_ == State::Cooling && in > 15000 && exhaustC < 45) enter(State::Off, time_);
         }
     }

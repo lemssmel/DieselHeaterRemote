@@ -1,5 +1,5 @@
-// Imiterar originalkontrollen med CC1101. Sändningen är avstängd från start och stängs av
-// igen efter en minut. Styrs från seriell monitor.
+// Imitates the original remote with a CC1101. Transmission is off at startup and turns off
+// again after a minute. Controlled from the serial monitor.
 #include <Arduino.h>
 #include <SPI.h>
 
@@ -14,7 +14,7 @@
 
 namespace {
 constexpr uint32_t ArmedMs = 60000;
-// Låg effekt räcker för att mäta med RTL-SDR på samma bord.
+// Low power is enough to measure with an RTL-SDR on the same table.
 constexpr Cc1101::Power OutputPower = Cc1101::Power::Minus10dBm;
 
 struct Command {
@@ -31,34 +31,34 @@ bool armed = false;
 uint32_t armedAt = 0;
 
 void help() {
-    Serial.println("t = sändning på/av, r = sök radion igen, h = hjälp");
+    Serial.println("t = transmission on/off, r = look for the radio again, h = help");
     Serial.println("o = ON/OFF, m = M, u = UP, d = DOWN");
-    Serial.printf("Sändning: %s\n", armed ? "PÅ" : "av");
+    Serial.printf("Transmission: %s\n", armed ? "ON" : "off");
 }
 
 void findRadio() {
     armed = false;
     radioFound = radio.begin(OutputPower);
-    if (radioFound) Serial.printf("CC1101 hittad, version 0x%02X. Sändning: av\n", radio.version());
-    else Serial.println("CC1101 svarar inte. Kontrollera 3,3 V, GND och SPI-ledningarna.");
+    if (radioFound) Serial.printf("CC1101 found, version 0x%02X. Transmission: off\n", radio.version());
+    else Serial.println("CC1101 does not answer. Check 3.3 V, GND and the SPI wires.");
 }
 
-// Väntar till en bestämd tidpunkt, så att små fel inte läggs ihop.
+// Waits until a fixed point in time, so that small errors do not add up.
 void waitUntil(uint32_t us) {
     while (int32_t(micros() - us) < 0) {}
 }
 
 void send(const Command &command) {
     if (!heater::validCode(command.code)) {
-        Serial.printf("%s: koden saknas i include/heater_codes.hpp.\n", command.name);
+        Serial.printf("%s: the code is missing in include/heater_codes.hpp.\n", command.name);
         return;
     }
     if (!armed) {
-        Serial.printf("%s: inget sänt. Slå på sändningen med t.\n", command.name);
+        Serial.printf("%s: nothing sent. Turn on transmission with t.\n", command.name);
         return;
     }
     if (!radio.startTransmit()) {
-        Serial.println("Sändaren startade inte.");
+        Serial.println("The transmitter did not start.");
         return;
     }
     const uint32_t start = micros();
@@ -78,21 +78,21 @@ void send(const Command &command) {
         }
     }
     radio.stop();
-    Serial.printf("%s: %u ramar sända på %lu ms, största tidsfel %lu us.\n", command.name,
+    Serial.printf("%s: %u frames sent in %lu ms, largest timing error %lu us.\n", command.name,
                   heater::FrameRepeats, (unsigned long)((micros() - start) / 1000), (unsigned long)worst);
 }
 } // namespace
 
 void setup() {
     Serial.begin(115200);
-    // Termoelementet delar SPI med radion och ska vara tyst.
+    // The thermocouple shares SPI with the radio and must stay quiet.
     pinMode(PinThermocoupleCs, OUTPUT);
     digitalWrite(PinThermocoupleCs, HIGH);
     pinMode(PinRadioCs, OUTPUT);
     digitalWrite(PinRadioCs, HIGH);
     SPI.begin(PinSpiSck, PinSpiMiso, PinSpiMosi, -1);
 
-    delay(2000); // Tid för datorn att öppna serieporten.
+    delay(2000); // Time for the computer to open the serial port.
     Serial.println("DieselHeaterRemote radiotest");
     findRadio();
     help();
@@ -101,7 +101,7 @@ void setup() {
 void loop() {
     if (armed && millis() - armedAt >= ArmedMs) {
         armed = false;
-        Serial.println("Sändning: av (tiden gick ut)");
+        Serial.println("Transmission: off (timed out)");
     }
     if (!Serial.available()) {
         delay(5);
@@ -110,12 +110,12 @@ void loop() {
     const char key = char(tolower(Serial.read()));
     if (key == 't') {
         if (!radioFound) {
-            Serial.println("CC1101 är inte hittad.");
+            Serial.println("CC1101 has not been found.");
             return;
         }
         armed = !armed;
         armedAt = millis();
-        Serial.printf("Sändning: %s\n", armed ? "PÅ i en minut" : "av");
+        Serial.printf("Transmission: %s\n", armed ? "ON for one minute" : "off");
     } else if (key == 'r') {
         findRadio();
     } else if (key == 'h') {

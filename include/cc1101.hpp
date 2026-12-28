@@ -2,19 +2,19 @@
 #include <Arduino.h>
 #include <SPI.h>
 
-// CC1101 som OOK-sändare på 433,92 MHz. GDO0 styr bärvågen direkt: hög är på, låg är av.
+// CC1101 as an OOK transmitter on 433.92 MHz. GDO0 keys the carrier directly: high is on, low is off.
 class Cc1101 {
 public:
-    // Uteffekt enligt databladet för 433 MHz.
+    // Output power from the datasheet, for 433 MHz.
     enum class Power : uint8_t { Minus30dBm = 0x12, Minus10dBm = 0x34, Zero = 0x60, Plus10dBm = 0xC0 };
 
     Cc1101(SPIClass &spi, int cs, int miso, int gdo0) : spi_(spi), cs_(cs), miso_(miso), gdo0_(gdo0) {}
 
-    // Falskt om kretsen inte svarar. SPI ska redan vara startad.
+    // False if the chip does not answer. SPI must already be started.
     bool begin(Power power);
     uint8_t version() const { return version_; }
 
-    bool startTransmit(); // Falskt om sändaren inte startar.
+    bool startTransmit(); // False if the transmitter does not start.
     void carrier(bool on) { digitalWrite(gdo0_, on ? HIGH : LOW); }
     void stop();
 

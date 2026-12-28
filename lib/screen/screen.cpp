@@ -24,21 +24,19 @@ void right(u8g2_t *d, const uint8_t *font, int edge, int y, const char *s) {
     u8g2_DrawUTF8(d, edge - int(u8g2_GetUTF8Width(d, s)), y, s);
 }
 
-// Värde med decimalkomma, eller -- om det saknas.
+// Value with its unit, or -- if it is missing.
 const char *number(char (&out)[16], float value, int decimals, const char *unit) {
     if (std::isnan(value)) {
         snprintf(out, sizeof out, "--");
         return out;
     }
     snprintf(out, sizeof out, "%.*f%s", decimals, double(value), unit);
-    for (char *c = out; *c; ++c)
-        if (*c == '.') *c = ',';
     return out;
 }
 
 void topBar(u8g2_t *d, bool contact, int battery, bool demo) {
-    text(d, Small, 0, 8, demo ? "DEMO" : contact ? "Kontakt" : "Ingen kontakt");
-    if (demo && !contact) text(d, Small, 30, 8, "Ej kontakt");
+    text(d, Small, 0, 8, demo ? "DEMO" : contact ? "Connected" : "No contact");
+    if (demo && !contact) text(d, Small, 30, 8, "No contact");
     u8g2_DrawFrame(d, 108, 1, 18, 8);
     u8g2_DrawBox(d, 126, 3, 2, 4);
     if (battery < 0) centered(d, Small, 117, 9, "?");
@@ -48,22 +46,22 @@ void topBar(u8g2_t *d, bool contact, int battery, bool demo) {
 
 const char *name(Heater heater) {
     switch (heater) {
-    case Heater::Off: return "Avstängd";
-    case Heater::Starting: return "Startar";
-    case Heater::Running: return "Igång";
-    case Heater::Cooling: return "Kyler ner";
-    case Heater::Fault: return "Fel";
+    case Heater::Off: return "Off";
+    case Heater::Starting: return "Starting";
+    case Heater::Running: return "Running";
+    case Heater::Cooling: return "Cooling";
+    case Heater::Fault: return "Fault";
     case Heater::Unknown: break;
     }
-    return "Okänd";
+    return "Unknown";
 }
 
 void statusPage(u8g2_t *d, const Status &s, Heater heater) {
     char value[16];
     centered(d, Large, 64, 30, name(heater));
-    centered(d, Small, 32, 44, "Luft");
+    centered(d, Small, 32, 44, "Air");
     centered(d, Medium, 32, 60, number(value, s.airC, 1, "°C"));
-    centered(d, Small, 96, 44, "Avgas");
+    centered(d, Small, 96, 44, "Exhaust");
     centered(d, Medium, 96, 60, number(value, s.exhaustC, 0, "°C"));
     u8g2_DrawVLine(d, 64, 38, 26);
 }
@@ -75,10 +73,10 @@ void valuesPage(u8g2_t *d, const Status &s) {
         float value;
         int decimals;
         const char *unit;
-    } rows[] = {{"Luft", s.airC, 1, " °C"},
-                {"Avgas", s.exhaustC, 0, " °C"},
-                {"Spänning", s.volts, 1, " V"},
-                {"Ström", s.amps, 1, " A"}};
+    } rows[] = {{"Air", s.airC, 1, " °C"},
+                {"Exhaust", s.exhaustC, 0, " °C"},
+                {"Voltage", s.volts, 1, " V"},
+                {"Current", s.amps, 1, " A"}};
     int y = 22;
     for (const auto &row : rows) {
         text(d, Small, 2, y, row.label);
@@ -98,12 +96,12 @@ void choice(u8g2_t *d, int x, const char *label, bool selected) {
 void messagePage(u8g2_t *d, Message message) {
     const char *title = "", *first = "", *second = "";
     switch (message) {
-    case Message::NoContact: title = "Ingen kontakt"; first = "Når inte enheten"; second = "vid värmaren"; break;
-    case Message::UnknownStatus: title = "Okänd status"; first = "Kontrollera"; second = "på plats"; break;
-    case Message::Cooling: title = "Kyler ner"; first = "Vänta tills värmaren"; second = "är avstängd"; break;
-    case Message::Fault: title = "Fel"; first = "Kontrollera värmaren"; second = "på plats"; break;
-    case Message::NoReaction: title = "Ingen reaktion"; first = "Kontrollera värmaren"; second = "innan du provar igen"; break;
-    case Message::Rejected: title = "Inte utfört"; first = "Statusen hann ändras"; second = "Prova igen"; break;
+    case Message::NoContact: title = "No contact"; first = "Cannot reach the"; second = "heater unit"; break;
+    case Message::UnknownStatus: title = "Unknown state"; first = "Check the heater"; second = "on site"; break;
+    case Message::Cooling: title = "Cooling"; first = "Wait until the"; second = "heater is off"; break;
+    case Message::Fault: title = "Fault"; first = "Check the heater"; second = "on site"; break;
+    case Message::NoReaction: title = "No reaction"; first = "Check the heater"; second = "before you try again"; break;
+    case Message::Rejected: title = "Not done"; first = "The heater unit"; second = "declined. Try again"; break;
     }
     centered(d, Medium, 64, 29, title);
     centered(d, Small, 64, 45, first);
@@ -118,20 +116,20 @@ void drawScreen(u8g2_t *d, const Ui &ui, int battery, bool demo, uint32_t now) {
 
     const bool contact = ui.contact(now);
     topBar(d, contact, battery, demo);
-    // Gamla mätvärden visas inte som om de vore aktuella.
+    // Old readings are not shown as if they were current.
     const Status status = contact ? ui.status() : Status();
     const bool start = ui.pending() == Request::Start;
     switch (ui.screen()) {
     case Screen::Status: statusPage(d, status, ui.heater(now)); break;
     case Screen::Values: valuesPage(d, status); break;
     case Screen::Confirm:
-        centered(d, Medium, 64, 32, start ? "Starta?" : "Stänga av?");
-        choice(d, 10, "Ja", ui.yesSelected());
-        choice(d, 70, "Nej", !ui.yesSelected());
+        centered(d, Medium, 64, 32, start ? "Start?" : "Turn off?");
+        choice(d, 10, "Yes", ui.yesSelected());
+        choice(d, 70, "No", !ui.yesSelected());
         break;
     case Screen::Waiting: {
-        centered(d, Medium, 64, 32, start ? "Startar" : "Stänger av");
-        centered(d, Small, 64, 46, "Väntar på värmaren");
+        centered(d, Medium, 64, 32, start ? "Starting" : "Turning off");
+        centered(d, Small, 64, 46, "Waiting for heater");
         for (unsigned i = 0; i < 3; ++i)
             if (now / 400 % 3 == i) u8g2_DrawDisc(d, 54 + 10 * i, 57, 3, U8G2_DRAW_ALL);
             else u8g2_DrawCircle(d, 54 + 10 * i, 57, 2, U8G2_DRAW_ALL);

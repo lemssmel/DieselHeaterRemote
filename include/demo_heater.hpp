@@ -1,7 +1,7 @@
 #pragma once
 #include "ui.hpp"
 
-// Låtsasvärmare för att prova menyerna utan radio. Tiderna är kortare än i verkligheten.
+// Pretend heater for trying the menus without a radio. Times are shorter than in reality.
 class DemoHeater {
 public:
     void request(ui::Request request, uint32_t now) {
@@ -36,7 +36,7 @@ public:
         return s;
     }
 
-    bool ignore = false; // Värmaren reagerar inte på kommandon.
+    bool ignore = false; // The heater does not react to commands.
 
 private:
     void enter(ui::Heater state, uint32_t now) { state_ = state; since_ = now; }

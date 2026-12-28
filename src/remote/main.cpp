@@ -1,5 +1,5 @@
-// Fjärrkontrollens skärm och knappar. Radion är inte med än: värmaren är simulerad och
-// ingenting sänds. Knapparna går också att styra från seriell monitor: u, n och o.
+// The remote's display and buttons. The radio is not included yet: the heater is simulated and
+// nothing is transmitted. The buttons also work from the serial monitor: u, n and o.
 #include <Arduino.h>
 #include <U8g2lib.h>
 #include <Wire.h>
@@ -43,7 +43,7 @@ void readKeys(uint32_t now) {
     }
 }
 
-// Grov uppskattning från spänningen. Under 2,5 V finns inget batteri på mätpinnen.
+// Rough estimate from the voltage. Below 2.5 V there is no battery on the measuring pin.
 int batteryPercent() {
     const int millivolts = 2 * int(analogReadMilliVolts(PinBattery));
     if (millivolts < 2500) return -1;
@@ -55,7 +55,7 @@ void setup() {
     Serial.begin(115200);
     for (const Key &key : keys) pinMode(key.pin, INPUT_PULLUP);
     display.begin();
-    Serial.println("DieselHeaterRemote fjärrkontroll, demoläge. u = upp, n = ner, o = OK");
+    Serial.println("DieselHeaterRemote remote, demo mode. u = up, n = down, o = OK");
 }
 
 void loop() {

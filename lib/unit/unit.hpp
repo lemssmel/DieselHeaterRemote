@@ -3,40 +3,40 @@
 
 #include "model.hpp"
 
-// Värmarenhetens logik: vad gör värmaren, och när får originalkontrollens ON/OFF sändas?
-// Ingen hårdvara, så allt går att testa på datorn.
+// The heater unit's logic: what is the heater doing, and when may the remote's ON/OFF be sent?
+// No hardware, so everything can be tested on a computer.
 namespace unit {
 
 struct Sample {
     float amps = NAN, exhaustC = NAN;
 };
 
-// ALLA VÄRDEN ÄR PRELIMINÄRA och ska bestämmas från loggar av den riktiga värmaren.
+// ALL VALUES ARE PRELIMINARY and must be set from logs of the real heater.
 struct Limits {
-    float activeAmps = 0.5f;    // Mer än så: värmaren arbetar
-    float litC = 60;            // Avgaserna är minst så varma när den har tänt
-    float litRiseC = 40;        // och har stigit minst så mycket under starten
-    float hotC = 120;           // Ingen ström när avgaserna är varmare än så är ett fel
-    float reheatC = 25;         // Så mycket stigning under nedkylning betyder att den går igen
-    float changeAmps = 0.4f;    // Så stor ändring räknas som en reaktion på stopp
-    uint32_t onMs = 3000;       // Så länge ska strömmen vara hög
-    uint32_t offMs = 5000;      // eller låg innan det räknas
-    uint32_t sensorMs = 5000;   // Så länge får mätvärden saknas
-    uint32_t observeMs = 30000; // Tid att bedöma en värmare som redan är igång
-    uint32_t startMs = 600000;  // Längsta tid för en start
-    uint32_t reactMs = 1000;    // Så länge ska en reaktion synas
-    uint32_t firstMs = 3000;    // Väntan efter första trycket. Måste vara kortare än skärmen är tänd
-    uint32_t secondMs = 15000;  // Väntan efter andra trycket
-    uint32_t quietMs = 20000;   // Paus efter ett kommando, så att skärmen säkert är släckt igen
+    float activeAmps = 0.5f;    // Above this, the heater is working
+    float litC = 60;            // The exhaust is at least this hot once it has ignited
+    float litRiseC = 40;        // and has risen at least this much during the start
+    float hotC = 120;           // No current while the exhaust is hotter than this is a fault
+    float reheatC = 25;         // A rise this large while cooling means it is running again
+    float changeAmps = 0.4f;    // A change this large counts as a reaction to stop
+    uint32_t onMs = 3000;       // The current must be high for this long
+    uint32_t offMs = 5000;      // or low for this long before it counts
+    uint32_t sensorMs = 5000;   // Readings may be missing for this long
+    uint32_t observeMs = 30000; // Time to judge a heater that is already working
+    uint32_t startMs = 600000;  // Longest time for a start
+    uint32_t reactMs = 1000;    // A reaction must be visible for this long
+    uint32_t firstMs = 3000;    // Wait after the first press. Must be shorter than the screen stays on
+    uint32_t secondMs = 15000;  // Wait after the second press
+    uint32_t quietMs = 20000;   // Pause after a command, so that the screen is surely off again
 };
 
 class Unit {
 public:
     explicit Unit(const Limits &limits = Limits()) : limits_(limits) {}
 
-    // Anropas flera gånger i sekunden. Sant när ON/OFF ska sändas en gång, nu.
+    // Called several times a second. True when ON/OFF must be sent once, now.
     bool update(const Sample &sample, uint32_t now);
-    // Falskt om kommandot inte passar statusen eller om det förra inte är klart.
+    // False if the command does not fit the state or if the last one is not finished.
     bool request(model::Request request, uint32_t now);
 
     model::Heater state() const { return state_; }
@@ -51,12 +51,12 @@ private:
     void next(Phase phase, uint32_t now) { phase_ = phase; phaseAt_ = now; }
 
     Limits limits_;
-    // Status
+    // State
     model::Heater state_ = model::Heater::Unknown;
     bool started_ = false, missing_ = false, active_ = false, idleInFault_ = false;
     uint32_t enteredAt_ = 0, missingAt_ = 0, activeAt_ = 0;
-    float first_ = 0, lowest_ = 0, highest_ = 0; // Avgastemperaturer sedan statusen ändrades
-    // Tryck
+    float first_ = 0, lowest_ = 0, highest_ = 0; // Exhaust temperatures since the state changed
+    // Presses
     Phase phase_ = Phase::Idle;
     model::Request request_ = model::Request::None;
     uint32_t phaseAt_ = 0, reactingAt_ = 0, averagedAt_ = 0;

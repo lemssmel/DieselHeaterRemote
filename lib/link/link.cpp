@@ -7,10 +7,10 @@ using model::Status;
 
 namespace radiolink {
 namespace {
-// Första byten är version och typ. Ändras formatet ska versionen höjas.
+// The first byte is version and type. Raise the version if the format changes.
 enum Type : uint8_t { Poll = 0x11, Command = 0x12, Report = 0x13 };
 constexpr size_t MacSize = 8;
-constexpr size_t PollSize = 5, CommandSize = 10, ReportSize = 19; // Utan signatur
+constexpr size_t PollSize = 5, CommandSize = 10, ReportSize = 19; // Without the signature
 constexpr int16_t Missing = INT16_MIN;
 
 class Writer {
@@ -62,7 +62,7 @@ bool Remote::command(Request request, uint32_t now) {
     if (!haveToken_ || request == Request::None || request_ != Request::None) return false;
     request_ = request;
     attempts_ = 0;
-    sentAt_ = now - RetryMs; // Sänd direkt
+    sentAt_ = now - RetryMs; // Send at once
     result_ = Result::None;
     return true;
 }
@@ -77,14 +77,14 @@ bool Remote::transmit(uint32_t now, uint32_t random, Packet &packet) {
             waiting_ = false;
             return false;
         }
-        if (attempts_++ == 0) { // Omsändningar är exakt samma meddelande
+        if (attempts_++ == 0) { // Retries are exactly the same message
             nonce_ = random;
             Writer w(command_, Command);
             w.u32(nonce_);
             w.u32(token_);
             w.u8(uint8_t(request_));
             w.sign(key_);
-            haveToken_ = false; // Biljetten är förbrukad
+            haveToken_ = false; // The token is used up
         }
         packet = command_;
     } else {
@@ -141,7 +141,7 @@ bool Heater::receive(const Packet &packet, const Status &status, bool ready, uin
         const uint32_t token = r.u32();
         const Request request = Request(r.u8());
         if (haveLast_ && token == lastToken_ && nonce == lastNonce_) {
-            result = Result::Accepted; // Svaret kom bort. Utför inte igen.
+            result = Result::Accepted; // The answer was lost. Do not run it again.
         } else if (ready && haveToken_ && token == token_ && now - issuedAt_ < ExpireMs &&
                    request != Request::None && request == model::allowed(status.heater)) {
             result = Result::Accepted;

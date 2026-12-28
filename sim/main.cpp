@@ -1,5 +1,5 @@
-// Fjärrkontrollens skärm i terminalen. Samma menyer och ritkod som i ESP32.
-// sim --shots MAPP sparar exempelbilder i stället.
+// The remote's display in the terminal. Same menus and drawing code as on the ESP32.
+// sim --shots FOLDER saves example screens instead.
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
@@ -33,7 +33,7 @@ std::string terminal(u8g2_t &display) {
     winsize size{};
     ioctl(STDOUT_FILENO, TIOCGWINSZ, &size);
     std::string out = "\x1b[H";
-    if (size.ws_col >= 128 && size.ws_row >= 37) { // Halva block, två punkter per tecken
+    if (size.ws_col >= 128 && size.ws_row >= 37) { // Half blocks, two pixels per character
         for (int y = 0; y < 64; y += 2) {
             for (int x = 0; x < 128; ++x) {
                 const bool a = pixel(display, x, y), b = pixel(display, x, y + 1);
@@ -41,7 +41,7 @@ std::string terminal(u8g2_t &display) {
             }
             out += "\x1b[K\r\n";
         }
-    } else { // Punktskrift, åtta punkter per tecken
+    } else { // Braille, eight pixels per character
         static const int dots[4][2] = {{0x01, 0x08}, {0x02, 0x10}, {0x04, 0x20}, {0x40, 0x80}};
         for (int y = 0; y < 64; y += 4) {
             for (int x = 0; x < 128; x += 2) {
@@ -67,7 +67,7 @@ uint32_t clockMs() {
 
 int interactive() {
     if (!isatty(STDIN_FILENO)) {
-        fprintf(stderr, "Kör simulatorn i en terminal.\n");
+        fprintf(stderr, "Run the simulator in a terminal.\n");
         return 1;
     }
     termios saved{};
@@ -87,7 +87,7 @@ int interactive() {
     FakeHeater heater;
     unit::Unit logic;
     unsigned presses = 0;
-    // Samma länk som ska användas i enheterna, med en låtsasradio som kan tappa meddelanden.
+    // The same link the units will use, with a pretend radio that can lose messages.
     radiolink::Key key{};
     for (uint8_t &b : key.bytes) b = uint8_t(random() | 1);
     radiolink::Remote remote(key);
@@ -108,7 +108,7 @@ int interactive() {
         unit::Sample sample;
         sample.amps = heater.amps();
         sample.exhaustC = heater.exhaustC;
-        if (logic.update(sample, now)) { // ON/OFF sänds som från originalkontrollen
+        if (logic.update(sample, now)) { // ON/OFF is sent as from the original remote
             ++presses;
             heater.press(now);
         }
@@ -150,13 +150,13 @@ int interactive() {
         menu.setStatus(remote.status());
         drawScreen(&display, menu, 72, true, now);
         std::string out = terminal(display);
-        out += "\x1b[K\r\nPil upp/ner och Enter = knapparna   q = avsluta\x1b[K\r\n";
-        out += "Radio: " + std::to_string(sent) + " meddelanden, " + std::to_string(lost) + " tappade\x1b[K\r\n";
-        static const char *const states[] = {"avstängd", "startar", "igång", "kyler ner"};
-        out += "Värmaren: " + std::string(states[int(heater.state())]) + ", panelens skärm " +
-               (heater.screenOn(now) ? "tänd" : "släckt") + ", ON/OFF sänt " + std::to_string(presses) + " gånger\x1b[K\r\n";
-        out += "k = störning " + std::to_string(loss) + " %   i = värmaren " + (heater.deaf ? "HÖR INTE" : "hör") +
-               "   f = " + (heater.lights ? "tänder" : "TÄNDER INTE") + "   p = tryck på panelen\x1b[K\x1b[J";
+        out += "\x1b[K\r\nArrow up/down and Enter = the buttons   q = quit\x1b[K\r\n";
+        out += "Radio: " + std::to_string(sent) + " messages, " + std::to_string(lost) + " lost\x1b[K\r\n";
+        static const char *const states[] = {"off", "starting", "running", "cooling"};
+        out += "Heater: " + std::string(states[int(heater.state())]) + ", panel screen " +
+               (heater.screenOn(now) ? "on" : "off") + ", ON/OFF sent " + std::to_string(presses) + " times\x1b[K\r\n";
+        out += "k = interference " + std::to_string(loss) + " %   i = heater " + (heater.deaf ? "CANNOT HEAR" : "hears") +
+               "   f = " + (heater.lights ? "ignites" : "DOES NOT IGNITE") + "   p = press the panel button\x1b[K\x1b[J";
         fwrite(out.data(), 1, out.size(), stdout);
         fflush(stdout);
         usleep(50000);
@@ -196,13 +196,13 @@ int shots(const std::string &folder) {
     auto nothing = [](Ui &) {};
     auto send = [](Ui &m) { m.press(Button::Ok, 0); m.press(Button::Up, 0); m.press(Button::Ok, 0); };
     const bool saved =
-        save("01-avstangd", off, false, nothing, 0) & save("02-fraga-start", off, false, ok, 0) &
-        save("03-vantar", off, false, send, 500) & save("04-igang", run, false, nothing, 0) &
-        save("05-matvarden", run, false, [](Ui &m) { m.press(Button::Down, 0); }, 0) &
-        save("06-fraga-stopp", run, false, ok, 0) & save("07-kyler", cool, true, nothing, 0) &
-        save("08-kyler-vanta", cool, false, ok, 0) & save("09-ingen-reaktion", off, false, send, Ui::ReactionMs) &
-        save("10-ingen-kontakt", Status(), false, nothing, 0) & save("11-nar-inte", Status(), true, ok, 0) &
-        save("12-fel", bad, false, nothing, 0);
+        save("01-off", off, false, nothing, 0) & save("02-ask-start", off, false, ok, 0) &
+        save("03-waiting", off, false, send, 500) & save("04-running", run, false, nothing, 0) &
+        save("05-readings", run, false, [](Ui &m) { m.press(Button::Down, 0); }, 0) &
+        save("06-ask-stop", run, false, ok, 0) & save("07-cooling", cool, true, nothing, 0) &
+        save("08-cooling-wait", cool, false, ok, 0) & save("09-no-reaction", off, false, send, Ui::ReactionMs) &
+        save("10-no-contact", Status(), false, nothing, 0) & save("11-cannot-reach", Status(), true, ok, 0) &
+        save("12-fault", bad, false, nothing, 0);
     return saved ? 0 : 1;
 }
 } // namespace

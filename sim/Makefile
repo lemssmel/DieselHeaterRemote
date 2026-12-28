@@ -1,4 +1,4 @@
-# Fjärrkontrollens skärm i terminalen: make -C sim run
+# The remote's display in the terminal: make -C sim run
 OUT = ../.pio/sim
 U8G2 = ../.pio/libdeps/remote/U8g2/src
 CLIB = $(wildcard $(U8G2)/clib/*.c)
