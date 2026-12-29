@@ -14,6 +14,7 @@
 #include "fake_heater.hpp"
 #include "link.hpp"
 #include "screen.hpp"
+#include "terminal_image.hpp"
 #include "unit.hpp"
 
 namespace {
@@ -32,31 +33,7 @@ bool pixel(u8g2_t &display, int x, int y) {
 std::string terminal(u8g2_t &display) {
     winsize size{};
     ioctl(STDOUT_FILENO, TIOCGWINSZ, &size);
-    std::string out = "\x1b[H";
-    if (size.ws_col >= 128 && size.ws_row >= 37) { // Half blocks, two pixels per character
-        for (int y = 0; y < 64; y += 2) {
-            for (int x = 0; x < 128; ++x) {
-                const bool a = pixel(display, x, y), b = pixel(display, x, y + 1);
-                out += a && b ? "█" : a ? "▀" : b ? "▄" : " ";
-            }
-            out += "\x1b[K\r\n";
-        }
-    } else { // Braille, eight pixels per character
-        static const int dots[4][2] = {{0x01, 0x08}, {0x02, 0x10}, {0x04, 0x20}, {0x40, 0x80}};
-        for (int y = 0; y < 64; y += 4) {
-            for (int x = 0; x < 128; x += 2) {
-                int code = 0;
-                for (int r = 0; r < 4; ++r)
-                    for (int c = 0; c < 2; ++c)
-                        if (pixel(display, x + c, y + r)) code |= dots[r][c];
-                out += char(0xE2);
-                out += char(0xA0 | code >> 6);
-                out += char(0x80 | (code & 0x3F));
-            }
-            out += "\x1b[K\r\n";
-        }
-    }
-    return out;
+    return terminalImage(&display, size.ws_col >= 128 && size.ws_row >= 37);
 }
 
 uint32_t clockMs() {

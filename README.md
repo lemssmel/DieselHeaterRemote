@@ -226,12 +226,14 @@ make -C sim run
 
 The arrow keys and Enter are the buttons. The simulator uses the real link with a pretend radio, and `k` adds interference. The keys for disturbing the heater are shown in the simulator. The window should be at least 128 characters wide, otherwise the display is drawn smaller.
 
-The same menus on an ESP32-C3 with OLED and buttons, also with a simulated heater. Nothing is transmitted:
+The same menus on an ESP32-C3, also with a simulated heater. The display is also drawn in the serial monitor, so no OLED or buttons are needed. Nothing is transmitted:
 
 ```sh
 pio run -e remote -t upload
-pio device monitor -e remote            # u, n and o work as the buttons up, down and OK
+pio device monitor -e remote
 ```
+
+The arrow keys and Enter (or `u`, `n` and `o`) are the buttons. `v` switches between a small image and a large one that needs a window at least 128 characters wide. Ctrl+C quits.
 
 ## The link between the units
 
