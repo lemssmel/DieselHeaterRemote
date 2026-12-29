@@ -7,6 +7,8 @@
 #include <U8g2lib.h>
 #include <Wire.h>
 #include <cstring>
+#include <driver/gpio.h>
+#include <esp_sleep.h>
 
 #include "remote_pins.hpp"
 #include "screen.hpp"
@@ -47,6 +49,7 @@ public:
         menu.setStatus(heater_.status(now));
         heater_.request(menu.takeRequest(), now);
     }
+    uint32_t restMs(uint32_t) const { return 0; }
     void describe(char *text, size_t size) const {
         snprintf(text, size, "ESP32 demo, simulated heater. Nothing is transmitted.");
     }
@@ -92,14 +95,21 @@ public:
         if (remote_.transmit(now, random_.next(), packet)) {
             ++questions_;
             // The chip loses its settings if the voltage dips. Set it up again now and then.
-            if (++unanswered_ % 5 == 0) radio_.beginLink();
+            // It is also needed after it has been powered down.
+            if (++unanswered_ % 5 == 0 || !listening_) radio_.beginLink();
             answered_ = false;
             sentAt_ = now;
             listening_ = radio_.sendPacket(packet.data, packet.size) || radio_.beginLink();
         } else if (asleep && listening_ && (answered_ || now - sentAt_ >= AnswerMs)) {
-            radio_.idle();
+            radio_.powerDown();
             listening_ = false;
         }
+    }
+    // How long there is nothing to do while the display is off. 0 if the radio is in use.
+    uint32_t restMs(uint32_t now) const {
+        if (problem()) return AsleepPollMs;
+        const uint32_t since = now - sentAt_;
+        return listening_ || since >= AsleepPollMs ? 0 : AsleepPollMs - since;
     }
     void describe(char *text, size_t size) const {
         if (problem()) snprintf(text, size, "PROBLEM: %s", problem());
@@ -183,6 +193,26 @@ void readKeys(uint32_t now) {
     while (Serial.available()) readTerminal(char(Serial.read()), now);
 }
 
+// Light sleep until it is time to ask again or a button is pressed. Memory and clock are kept.
+// Not while a computer is connected, because the serial port would disappear.
+void rest(uint32_t now) {
+    const uint32_t ms = source.restMs(now);
+    if (ms < 20 || Serial.isPlugged()) return;
+    for (const Key &key : keys)
+        if (key.down || digitalRead(key.pin) == LOW) return;
+    esp_sleep_enable_timer_wakeup(uint64_t(ms) * 1000);
+    esp_light_sleep_start();
+}
+
+void prepareRest() {
+    for (const Key &key : keys) gpio_wakeup_enable(gpio_num_t(key.pin), GPIO_INTR_LOW_LEVEL);
+    esp_sleep_enable_gpio_wakeup();
+    // The pins keep their levels and pull-ups, so that the buttons work and the radio is not disturbed.
+    for (const int pin : {PinButtonUp, PinButtonOk, PinButtonDown, PinSpiSck, PinSpiMiso, PinSpiMosi, PinRadioCs,
+                          PinRadioData, PinDisplaySda, PinDisplayScl})
+        gpio_sleep_sel_dis(gpio_num_t(pin));
+}
+
 // Rough estimate from the voltage. Below 2.5 V there is no battery on the measuring pin.
 int batteryPercent() {
     const int millivolts = 2 * int(analogReadMilliVolts(PinBattery));
@@ -192,11 +222,13 @@ int batteryPercent() {
 } // namespace
 
 void setup() {
+    setCpuFrequencyMhz(80); // Plenty, and uses less current.
     Serial.setTxBufferSize(TerminalBuffer);
     Serial.begin(115200);
     for (const Key &key : keys) pinMode(key.pin, INPUT_PULLUP);
     source.begin(); // Before the battery is measured
     display.begin();
+    prepareRest(); // After the pins have been set up
     Serial.println(DEMO ? "DieselHeaterRemote remote, demo mode" : "DieselHeaterRemote remote");
 }
 
@@ -226,5 +258,6 @@ void loop() {
         }
         drawTerminal(sleep, now);
     }
+    if (asleep && menu.screen() == ui::Screen::Asleep) rest(millis());
     delay(5);
 }

@@ -2,7 +2,7 @@
 #include "cc1101_link.hpp"
 
 namespace {
-constexpr uint8_t Reset = 0x30, Receive = 0x34, Transmit = 0x35, Idle = 0x36, FlushReceive = 0x3A, FlushSend = 0x3B;
+constexpr uint8_t Reset = 0x30, Receive = 0x34, Transmit = 0x35, Idle = 0x36, PowerDown = 0x39, FlushReceive = 0x3A, FlushSend = 0x3B;
 constexpr uint8_t StatusVersion = 0x31, StatusState = 0x35, StatusReceived = 0x3B;
 constexpr uint8_t StateIdle = 0x01, StateReceive = 0x0D, StateOverflow = 0x11, StateTransmit = 0x13, StateUnderflow = 0x16;
 constexpr uint8_t Fifo = 0x3F, PowerTable = 0x3E, Burst = 0x40, Read = 0x80;
@@ -140,7 +140,10 @@ bool Cc1101::beginLink(Power power) {
     return setPower(uint8_t(power), 0x00) && listen();
 }
 
-void Cc1101::idle() { strobe(Idle); }
+void Cc1101::powerDown() {
+    strobe(Idle);
+    strobe(PowerDown); // Takes effect when CS goes high.
+}
 
 bool Cc1101::sendPacket(const uint8_t *data, size_t size) {
     if (size == 0 || size > cc1101link::MaxPayload) return false;

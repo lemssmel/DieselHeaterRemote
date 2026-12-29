@@ -208,7 +208,7 @@ Other CC1101 modules can have a different order, also for GND and VCC. Check bef
 - Remove the INA226 board's own shunt (often marked `R100`) when using the external one.
 - The shunt goes in the heater's positive wire. Measure across the shunt's small screws.
 - The shunt does not protect against overcurrent. Keep the heater's own fuse.
-- Do not power the remote from USB and battery at the same time without having checked that it is safe.
+- Do not power the remote from USB and battery at the same time without having checked that it is safe. The same applies to USB and the DC/DC converter on the heater unit. Put a switch in the wire to the 5V pin.
 
 ## The original remote's signal
 
@@ -291,7 +291,7 @@ pio run -e demo -t upload
 pio device monitor -e remote
 ```
 
-The real program looks the same but asks the heater unit over the radio every two seconds, or once a minute while the display is off. It needs `include/link_key.hpp`. Without the sensors it can be tried against `linktest_heater` on the other board:
+The real program looks the same but asks the heater unit over the radio every two seconds, or once a minute while the display is off. While the display is off, the ESP32 is in light sleep between the questions and the radio is powered down. Any button wakes it. It does not sleep while a computer is connected by USB. **Sleep and waking have not been tested on battery yet.** A power bank can turn itself off because the current is so low. It needs `include/link_key.hpp`. Without the sensors it can be tried against `linktest_heater` on the other board:
 
 ```sh
 pio run -e remote -t upload
@@ -350,7 +350,7 @@ pio device monitor -e heater    # a log once a second as CSV
 - **After a command** the unit is busy for 20 seconds, so that the state is certain before the next one.
 - **Lost contact:** a heater started with the remote keeps running for two hours without contact and is then turned off normally, with cooling. Contact within that time restarts the two hours. If the heater does not react to the stop, it is tried again every ten minutes. If the state is unknown, nothing is sent. A heater started from its own panel or the original remote is left alone, and so is one that was already running when the heater unit restarted.
 - **If the program hangs,** the unit restarts after ten seconds. The state is then unknown until it is certain again.
-- **A sleeping remote** still contacts the heater unit once a minute, so it does not count as lost contact.
+- **A sleeping remote** still wakes and contacts the heater unit once a minute, so it does not count as lost contact.
 
 All limits are in `Limits` in `lib/unit/unit.hpp` and, except for the two hours, are **preliminary**. They must be set from logs of the real heater. The biggest uncertainties:
 

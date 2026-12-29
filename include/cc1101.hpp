@@ -24,7 +24,7 @@ public:
     // For our own link. 10 mW is generally the limit without a licence in the EU.
     static constexpr Power LinkPower = Power::Plus10dBm;
     bool beginLink(Power power = LinkPower); // Starts to receive.
-    void idle(); // Stops receiving, to save power. sendPacket starts it again.
+    void powerDown(); // Almost no current. Some settings are lost, so call beginLink or begin again after it.
     // Sends a packet and then receives again. Returns when it has been sent, after up to 80 ms.
     bool sendPacket(const uint8_t *data, size_t size);
     // True when a whole, undamaged packet has arrived. Call often. data must hold 32 bytes.
