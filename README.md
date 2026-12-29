@@ -2,7 +2,7 @@
 
 Remote control with feedback for a diesel heater from Jula.
 
-**Status:** the original remote's signal has been recorded and decoded. The remote's display, buttons and CC1101 work on an ESP32-C3, with a simulated heater. The heater reacts to all four buttons sent from the ESP32-C3, and has been started that way. The logging program has been started on an ESP32-C3. The sensors, data line and the link between the units have not been tried on real hardware yet.
+**Status:** the original remote's signal has been recorded and decoded. The remote's display, buttons and CC1101 work on an ESP32-C3, with a simulated heater. The heater reacts to all four buttons sent from the ESP32-C3, and has been started that way. The logging program has been started on an ESP32-C3. The two-way link works between two boards with a pretend heater. The sensors and the data line have not been tried on real hardware yet.
 
 ## The heater
 
@@ -295,7 +295,7 @@ The arrow keys and Enter (or `u`, `n` and `o`) are the buttons. `v` switches bet
 
 ## The link between the units
 
-The code is in `lib/link` and has been tested on a computer, but is not connected to the CC1101 yet.
+The messages are in `lib/link` and the radio in `src/radio`. They work together between two boards, but are not used in the real programs yet.
 
 The remote asks every two seconds and the heater unit answers with its status. Commands are sent the same way, and the answer tells whether they were accepted.
 
@@ -306,7 +306,26 @@ The remote asks every two seconds and the heater unit answers with its status. C
 
 The protection only covers our own link. The original remote's fixed code can still be recorded and used by others, just as before, also when the heater unit transmits it.
 
-The key belongs in `include/link_key.hpp`, which Git ignores. Our own link will use a different frequency from the original remote, within the 433 band.
+The key belongs in `include/link_key.hpp`, which Git ignores. In a new copy of the project, copy `include/link_key.example.hpp` and fill in a random key, the same for both units.
+
+| Property | Value |
+| --- | --- |
+| Frequency | 434.40 MHz, away from the original remote's 433.92 |
+| Modulation | GFSK, 4.8 kBaud, 25 kHz deviation, 102 kHz bandwidth |
+| Question and answer | About 0.12 s together |
+
+### Trying the link
+
+Two boards with a CC1101 each. The heater is a pretend one, and the original remote's codes are not included. **Both programs transmit by themselves**, at -10 dBm: the remote asks every two seconds and the heater unit answers.
+
+```sh
+pio run -e linktest_remote -t upload    # with display and OK button
+pio run -e linktest_heater -t upload    # the other board
+```
+
+The display shows the number of answers, the signal strength and how long ago the last answer came. OK starts and stops the pretend heater. Both boards have the same USB ID, so connect one at a time when uploading.
+
+**Result:** at the first test the heater unit answered every question, and a start command got through. The signal was usually about -36 dBm. The range has not been measured. Both boards transmit roughly 30 kHz too low according to the RTL-SDR, which does not matter to the link since they are off by about the same amount.
 
 ## The heater unit's logic
 

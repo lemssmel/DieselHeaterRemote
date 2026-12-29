@@ -2,7 +2,10 @@
 #include <Arduino.h>
 #include <SPI.h>
 
-// CC1101 as an OOK transmitter on 433.92 MHz. GDO0 keys the carrier directly: high is on, low is off.
+// CC1101 on 433 MHz, used in one of two ways at a time:
+// - begin: OOK transmitter on 433.92 MHz, as the original remote. GDO0 keys the carrier directly:
+//   high is on, low is off.
+// - beginLink: our own link in both directions, see cc1101_link.hpp. GDO0 is not used.
 class Cc1101 {
 public:
     // Output power from the datasheet, for 433 MHz.
@@ -18,7 +21,17 @@ public:
     void carrier(bool on) { digitalWrite(gdo0_, on ? HIGH : LOW); }
     void stop();
 
+    bool beginLink(Power power); // Starts to receive.
+    // Sends a packet and then receives again. Returns when it has been sent, after up to 80 ms.
+    bool sendPacket(const uint8_t *data, size_t size);
+    // True when a whole, undamaged packet has arrived. Call often. data must hold 32 bytes.
+    bool receivePacket(uint8_t *data, size_t &size, int &dbm);
+
 private:
+    bool reset();
+    bool setPower(uint8_t off, uint8_t on);
+    bool readStable(uint8_t reg, uint8_t &value);
+    bool listen();
     bool select();
     void deselect();
     bool strobe(uint8_t command);
