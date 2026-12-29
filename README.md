@@ -2,7 +2,7 @@
 
 Remote control with feedback for a diesel heater from Jula.
 
-**Status:** the original remote's signal has been recorded and decoded. The remote's menus work in a simulator. The logging program has been started on an ESP32-C3. The display, sensors, data line and radio transmission have not been tried on real hardware yet.
+**Status:** the original remote's signal has been recorded and decoded. The remote's display, buttons and CC1101 work on an ESP32-C3, with a simulated heater. The M button's signal has been transmitted at low power and decoded correctly with an RTL-SDR, but not tried on the heater. The logging program has been started on an ESP32-C3. The sensors, data line and the link between the units have not been tried on real hardware yet.
 
 ## Goals
 
@@ -138,7 +138,7 @@ The data line values apply if the signal is 5 V. Measure first:
 
 ## Suggested pinout
 
-Not tried on real hardware. Compare with the markings on the board.
+The remote's pins have been tried on real hardware, except the battery voltage. The heater unit's have not. Compare with the markings on the board.
 
 | GPIO | Heater unit | Remote |
 | --- | --- | --- |
@@ -158,6 +158,23 @@ Not tried on real hardware. Compare with the markings on the board.
 - The ESP32-C3 outputs text on GPIO 21 at boot. For that reason, do not connect the data line there.
 - The buttons go between GPIO and ground, with the internal pull-up.
 - All modules are powered from 3.3 V, so that the signals do not exceed what the ESP32 can take.
+
+### CC1101 module
+
+The module used is marked E07-M1101D and its pins are only numbered:
+
+| Pin | Function | GPIO |
+| --- | --- | --- |
+| 1 | GND | |
+| 2 | VCC, 3.3 V | |
+| 3 | GDO0 | 10 |
+| 4 | CSN | 7 |
+| 5 | SCK | 4 |
+| 6 | MOSI | 6 |
+| 7 | MISO/GDO1 | 5 |
+| 8 | GDO2, not connected | |
+
+Other CC1101 modules can have a different order, also for GND and VCC. Check before connecting.
 
 ## Power supply and measurement
 
@@ -196,7 +213,9 @@ python3 tools/frames.py private/recordings/onoff/*.cu8
 
 ## Trying the radio transmitter
 
-The program in `src/radiotest` imitates the original remote with a CC1101. Transmission is off at startup, is turned on with `t` and turns off again after a minute. The power is low, -10 dBm. Not tried on real hardware.
+The program in `src/radiotest` imitates the original remote with a CC1101. Transmission is off at startup, is turned on with `t` and turns off again after a minute. The power is low, -10 dBm.
+
+**Result:** M was sent once and recorded with an RTL-SDR on 433.92 MHz. All 7 frames were decoded as M by `tools/frames.py`, and the largest timing error was 6 µs. The other buttons, the range and the heater's reaction have not been tried.
 
 ```sh
 pio run -e radiotest -t upload
