@@ -52,6 +52,8 @@ void Unit::estimate(const Sample &s, uint32_t now) {
         break;
     case Heater::Off:
         if (on) enter(Heater::Starting, now);
+        // Getting hot without current: the current sensor has probably come loose.
+        else if (s.exhaustC >= limits_.litC && s.exhaustC >= lowest_ + limits_.litRiseC) enter(Heater::Fault, now);
         break;
     case Heater::Starting:
         if (off || now - enteredAt_ >= limits_.startMs) enter(Heater::Fault, now); // Did not ignite

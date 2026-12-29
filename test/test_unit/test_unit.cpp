@@ -232,6 +232,24 @@ void test_power_lost_when_hot() {
     STATE(Fault, r);
 }
 
+// The current sensor has come loose and always shows 0. A start would turn off a running heater.
+void test_hot_without_current_is_a_fault() {
+    Rig r;
+    r.until(State::Off, 10);
+    r.panel();
+    for (int i = 0; i < 900; ++i) {
+        r.now += 100;
+        r.heater.advance(r.now);
+        unit::Sample s;
+        s.amps = 0;
+        s.exhaustC = r.heater.exhaustC;
+        r.unit.update(s, r.now);
+    }
+    ACTUAL(Running, r);
+    STATE(Fault, r);
+    TEST_ASSERT_FALSE(r.unit.request(Request::Start, r.now));
+}
+
 void test_lower_power_is_still_running() {
     Rig r;
     r.running();
@@ -320,6 +338,7 @@ int main() {
     RUN_TEST(test_unit_restarts_while_heater_works);
     RUN_TEST(test_missing_sensor);
     RUN_TEST(test_power_lost_when_hot);
+    RUN_TEST(test_hot_without_current_is_a_fault);
     RUN_TEST(test_lower_power_is_still_running);
     RUN_TEST(test_lost_contact_stops_after_two_hours);
     RUN_TEST(test_contact_restarts_the_two_hours);

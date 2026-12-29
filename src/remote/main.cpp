@@ -81,6 +81,7 @@ public:
                 ++answers_;
                 dbm_ = dbm;
                 answered_ = true;
+                unanswered_ = 0;
             }
         }
         if (remote_.takeResult() == radiolink::Result::Rejected) menu.reject(now);
@@ -90,6 +91,8 @@ public:
         remote_.pollEvery(asleep ? AsleepPollMs : radiolink::Remote::PollMs);
         if (remote_.transmit(now, random_.next(), packet)) {
             ++questions_;
+            // The chip loses its settings if the voltage dips. Set it up again now and then.
+            if (++unanswered_ % 5 == 0) radio_.beginLink();
             answered_ = false;
             sentAt_ = now;
             listening_ = radio_.sendPacket(packet.data, packet.size) || radio_.beginLink();
@@ -113,7 +116,7 @@ private:
     radiolink::Remote remote_{LinkKey};
     bool found_ = false, listening_ = true, answered_ = false;
     uint32_t sentAt_ = 0;
-    unsigned questions_ = 0, answers_ = 0;
+    unsigned questions_ = 0, answers_ = 0, unanswered_ = 0;
     int dbm_ = 0;
 } source;
 

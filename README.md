@@ -2,7 +2,7 @@
 
 Remote control with feedback for a diesel heater from Jula.
 
-**Status:** the original remote's signal has been recorded and decoded. The remote's display, buttons and CC1101 work on an ESP32-C3, with a simulated heater. The heater reacts to all four buttons sent from the ESP32-C3, and has been started that way. The logging program has been started on an ESP32-C3. The two-way link works between two boards with a pretend heater. The sensors and the data line have not been tried on real hardware yet.
+**Status:** the original remote's signal has been recorded and decoded. The remote's display, buttons and CC1101 work on an ESP32-C3, with a simulated heater. The heater reacts to all four buttons sent from the ESP32-C3, and has been started that way. The logging program has been started on an ESP32-C3. The two-way link works between two boards, and the remote and the heater unit have their real programs. The sensors and the data line have not been tried on real hardware yet.
 
 ## The heater
 
@@ -291,7 +291,7 @@ pio run -e demo -t upload
 pio device monitor -e remote
 ```
 
-The real program looks the same but asks the heater unit over the radio every two seconds, or once a minute while the display is off. It needs `include/link_key.hpp`. Until the heater unit's program is ready, it can be tried against `linktest_heater` on the other board:
+The real program looks the same but asks the heater unit over the radio every two seconds, or once a minute while the display is off. It needs `include/link_key.hpp`. Without the sensors it can be tried against `linktest_heater` on the other board:
 
 ```sh
 pio run -e remote -t upload
@@ -301,7 +301,7 @@ The arrow keys and Enter (or `u`, `n` and `o`) are the buttons. `v` switches bet
 
 ## The link between the units
 
-The messages are in `lib/link` and the radio in `src/radio`. They work together between two boards. The remote uses them, but the heater unit's real program is not written yet.
+The messages are in `lib/link` and the radio in `src/radio`. They work together between two boards. The real programs for the remote and the heater unit use them.
 
 The remote asks every two seconds and the heater unit answers with its status. Commands are sent the same way, and the answer tells whether they were accepted.
 
@@ -335,13 +335,21 @@ The display shows the number of answers, the signal strength and how long ago th
 
 ## The heater unit's logic
 
-The code is in `lib/unit` and has been tested against a pretend heater on a computer. It is not connected to the sensors and radio yet, and does not read the data line.
+The logic is in `lib/unit` and has been tested against a pretend heater on a computer. The program in `src/heater` connects it to the sensors and the radio. It does not read the data line. Without the sensors it has been tried together with the remote: the remote gets contact, shows *Unknown state* and cannot start anything. **It has not been tried with the sensors or the heater yet.**
 
-- **State:** calculated from current and exhaust temperature. If a reading is missing for five seconds, the state becomes unknown.
+```sh
+pio run -e heater -t upload
+pio device monitor -e heater    # a log once a second as CSV
+```
+
+**This program can start the heater.** It sends M and ON/OFF at 0 dBm, but only after a command from the remote, or to stop a heater that has been without contact for two hours. Without the current and exhaust sensors the state is unknown, and all commands are refused.
+
+- **State:** calculated from current and exhaust temperature. If a reading is missing for five seconds, the state becomes unknown. A clearly negative current counts as missing, because the shunt's sense wires are then swapped. If the exhaust gets hot without any current, the state is a fault, because the current sensor has probably come loose.
 - **A failed start** is shown as a fault. The heater must then be started on site before remote start works again. This also applies if someone cancels a start from the panel.
 - **Presses:** M wakes the panel's screen, and two seconds later ON/OFF is sent. Always exactly one ON/OFF per command, even if the heater does not react.
 - **After a command** the unit is busy for 20 seconds, so that the state is certain before the next one.
 - **Lost contact:** a heater started with the remote keeps running for two hours without contact and is then turned off normally, with cooling. Contact within that time restarts the two hours. If the heater does not react to the stop, it is tried again every ten minutes. If the state is unknown, nothing is sent. A heater started from its own panel or the original remote is left alone, and so is one that was already running when the heater unit restarted.
+- **If the program hangs,** the unit restarts after ten seconds. The state is then unknown until it is certain again.
 - **A sleeping remote** still contacts the heater unit once a minute, so it does not count as lost contact.
 
 All limits are in `Limits` in `lib/unit/unit.hpp` and, except for the two hours, are **preliminary**. They must be set from logs of the real heater. The biggest uncertainties:
