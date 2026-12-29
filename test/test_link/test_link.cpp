@@ -216,6 +216,17 @@ void test_lossy_radio() {
     TEST_ASSERT_TRUE(accepted > 600); // Expected: about 76 %
 }
 
+void test_poll_interval() {
+    Pair p;
+    TEST_ASSERT_TRUE(p.ask(0));
+    p.remote.pollEvery(60000); // Asleep
+    TEST_ASSERT_FALSE(p.ask(59999));
+    TEST_ASSERT_TRUE(p.ask(60000));
+    p.remote.pollEvery(radiolink::Remote::PollMs); // Awake again: asks at once
+    TEST_ASSERT_TRUE(p.ask(70000));
+    TEST_ASSERT_FALSE(p.ask(71999));
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_siphash_reference);
@@ -229,5 +240,6 @@ int main() {
     RUN_TEST(test_damaged_and_foreign_messages);
     RUN_TEST(test_old_answer_is_ignored);
     RUN_TEST(test_lossy_radio);
+    RUN_TEST(test_poll_interval);
     return UNITY_END();
 }

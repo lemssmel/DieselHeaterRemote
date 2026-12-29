@@ -141,6 +141,37 @@ void test_pages_and_clock_wrap() {
     TEST_ASSERT_TRUE(menu.contact(100));
 }
 
+// The remote asks rarely when it is asleep, so contact comes and goes. A fault turns the display on once.
+void test_same_fault_does_not_wake_again() {
+    Ui ui;
+    Status fault;
+    fault.received = true;
+    fault.heater = Heater::Fault;
+    unsigned wakes = 0;
+    bool asleep = false;
+    for (uint32_t now = 0; now < 1200000; now += 100) {
+        if (now % 60000 == 0) {
+            fault.receivedMs = now;
+            ui.setStatus(fault);
+        }
+        ui.update(now);
+        const bool sleeping = ui.screen() == Screen::Asleep;
+        wakes += asleep && !sleeping;
+        asleep = sleeping;
+    }
+    TEST_ASSERT_TRUE(asleep);
+    TEST_ASSERT_EQUAL(0, wakes);
+    fault.heater = Heater::Off; // Fixed on site, and then a new fault
+    fault.receivedMs = 1200000;
+    ui.setStatus(fault);
+    ui.update(1200000);
+    fault.heater = Heater::Fault;
+    fault.receivedMs = 1260000;
+    ui.setStatus(fault);
+    ui.update(1260000);
+    TEST_ASSERT_TRUE(ui.screen() == Screen::Message);
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_start_needs_yes);
@@ -152,5 +183,6 @@ int main() {
     RUN_TEST(test_rejected);
     RUN_TEST(test_sleep_and_wake);
     RUN_TEST(test_pages_and_clock_wrap);
+    RUN_TEST(test_same_fault_does_not_wake_again);
     return UNITY_END();
 }

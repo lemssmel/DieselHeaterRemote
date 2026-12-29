@@ -1,16 +1,31 @@
-// The remote's display and buttons. The radio is not included yet: the heater is simulated and
-// nothing is transmitted. The display is also shown in the serial monitor, where the arrow keys and
-// Enter (or u, n and o) work as the buttons. It works without a display and buttons connected.
+// The remote. It asks the heater unit for its status and sends it start and stop. With DEMO=1 the
+// heater is simulated and nothing is transmitted.
+//
+// The display is also shown in the serial monitor, where the arrow keys and Enter (or u, n and o)
+// work as the buttons. It works without a display and buttons connected.
 #include <Arduino.h>
 #include <U8g2lib.h>
 #include <Wire.h>
 #include <cstring>
 
-#include "demo_heater.hpp"
 #include "remote_pins.hpp"
 #include "screen.hpp"
 #include "terminal_image.hpp"
 #include "ui.hpp"
+#if DEMO
+#include "demo_heater.hpp"
+#else
+#include <SPI.h>
+
+#include "cc1101.hpp"
+#include "link.hpp"
+#include "random_source.hpp"
+#if __has_include("link_key.hpp")
+#include "link_key.hpp"
+#else
+#include "link_key.example.hpp"
+#endif
+#endif
 
 namespace {
 constexpr uint32_t DebounceMs = 30;
@@ -20,7 +35,89 @@ constexpr size_t TerminalBuffer = 16384; // Holds the largest image.
 
 U8G2_SSD1306_128X64_NONAME_F_HW_I2C display(U8G2_R0, U8X8_PIN_NONE, PinDisplayScl, PinDisplaySda);
 ui::Ui menu;
-DemoHeater heater;
+
+// Where the status comes from and the commands go.
+#if DEMO
+
+class Source {
+public:
+    void begin() {}
+    const char *problem() const { return nullptr; }
+    void update(bool, uint32_t now) {
+        menu.setStatus(heater_.status(now));
+        heater_.request(menu.takeRequest(), now);
+    }
+    void describe(char *text, size_t size) const {
+        snprintf(text, size, "ESP32 demo, simulated heater. Nothing is transmitted.");
+    }
+
+private:
+    DemoHeater heater_;
+} source;
+
+#else
+
+class Source {
+public:
+    void begin() {
+        random_.begin();
+        SPI.begin(PinSpiSck, PinSpiMiso, PinSpiMosi, -1);
+        found_ = radio_.beginLink();
+    }
+    const char *problem() const {
+        return !LinkKey.valid() ? "Link key missing" : !found_ ? "CC1101 not found" : nullptr;
+    }
+    void update(bool asleep, uint32_t now) {
+        if (problem()) return;
+        const model::Request request = menu.takeRequest();
+        if (request != model::Request::None && !remote_.command(request, now)) menu.reject(now);
+
+        radiolink::Packet packet;
+        int dbm = 0;
+        if (listening_ && radio_.receivePacket(packet.data, packet.size, dbm)) {
+            const model::Status before = remote_.status();
+            remote_.receive(packet, now);
+            if (remote_.status().received && (!before.received || remote_.status().receivedMs != before.receivedMs)) {
+                ++answers_;
+                dbm_ = dbm;
+                answered_ = true;
+            }
+        }
+        if (remote_.takeResult() == radiolink::Result::Rejected) menu.reject(now);
+        menu.setStatus(remote_.status());
+
+        // Rarely while the display is off, but well within the heater unit's two hours.
+        remote_.pollEvery(asleep ? AsleepPollMs : radiolink::Remote::PollMs);
+        if (remote_.transmit(now, random_.next(), packet)) {
+            ++questions_;
+            answered_ = false;
+            sentAt_ = now;
+            listening_ = radio_.sendPacket(packet.data, packet.size) || radio_.beginLink();
+        } else if (asleep && listening_ && (answered_ || now - sentAt_ >= AnswerMs)) {
+            radio_.idle();
+            listening_ = false;
+        }
+    }
+    void describe(char *text, size_t size) const {
+        if (problem()) snprintf(text, size, "PROBLEM: %s", problem());
+        else if (!answers_) snprintf(text, size, "Radio: no answer yet to %u questions", questions_);
+        else snprintf(text, size, "Radio: %u answers to %u questions, %d dBm", answers_, questions_, dbm_);
+    }
+
+private:
+    static constexpr uint32_t AsleepPollMs = 60000;
+    static constexpr uint32_t AnswerMs = 500; // No answer comes later than this.
+
+    Cc1101 radio_{SPI, PinRadioCs, PinSpiMiso, PinRadioData};
+    RandomSource random_;
+    radiolink::Remote remote_{LinkKey};
+    bool found_ = false, listening_ = true, answered_ = false;
+    uint32_t sentAt_ = 0;
+    unsigned questions_ = 0, answers_ = 0;
+    int dbm_ = 0;
+} source;
+
+#endif
 
 struct Key {
     int pin;
@@ -61,8 +158,9 @@ void drawTerminal(bool asleep, uint32_t now) {
 
     std::string out = asleep ? "\x1b[HThe display is off. Press a button to turn it on.\x1b[K\r\n"
                              : terminalImage(display.getU8g2(), largeImage);
-    out += "\x1b[K\r\nESP32 demo, simulated heater. Nothing is transmitted.\x1b[K\r\n"
-           "Arrow up/down and Enter = the buttons   v = size\x1b[K\x1b[J";
+    char description[80];
+    source.describe(description, sizeof description);
+    out += "\x1b[K\r\n" + std::string(description) + "\x1b[K\r\nArrow up/down and Enter = the buttons   v = size\x1b[K\x1b[J";
     if (size_t(Serial.availableForWrite()) < out.size()) return;
     Serial.write(reinterpret_cast<const uint8_t *>(out.data()), out.size());
     memcpy(shown, buffer, sizeof shown);
@@ -94,8 +192,9 @@ void setup() {
     Serial.setTxBufferSize(TerminalBuffer);
     Serial.begin(115200);
     for (const Key &key : keys) pinMode(key.pin, INPUT_PULLUP);
+    source.begin(); // Before the battery is measured
     display.begin();
-    Serial.println("DieselHeaterRemote remote, demo mode");
+    Serial.println(DEMO ? "DieselHeaterRemote remote, demo mode" : "DieselHeaterRemote remote");
 }
 
 void loop() {
@@ -103,10 +202,9 @@ void loop() {
     static bool asleep = false;
     const uint32_t now = millis();
 
-    menu.setStatus(heater.status(now));
     readKeys(now);
+    source.update(menu.screen() == ui::Screen::Asleep, now);
     menu.update(now);
-    heater.request(menu.takeRequest(), now);
 
     if (now - lastDraw >= DrawMs) {
         lastDraw = now;
@@ -114,7 +212,13 @@ void loop() {
         if (sleep != asleep) display.setPowerSave(sleep);
         asleep = sleep;
         if (!sleep) {
-            drawScreen(display.getU8g2(), menu, batteryPercent(), true, now);
+            if (source.problem()) {
+                display.clearBuffer();
+                display.setFont(u8g2_font_6x10_tf);
+                display.drawStr(0, 30, source.problem());
+            } else {
+                drawScreen(display.getU8g2(), menu, batteryPercent(), DEMO, now);
+            }
             display.sendBuffer();
         }
         drawTerminal(sleep, now);

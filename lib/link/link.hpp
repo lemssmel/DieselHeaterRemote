@@ -49,6 +49,8 @@ public:
 
     // False if there is no token or if a command is already on its way.
     bool command(model::Request request, uint32_t now);
+    // Time between questions, PollMs from the start. A question that is already late is sent at once.
+    void pollEvery(uint32_t ms) { pollMs_ = ms; }
     // True when packet must be sent now. random is a new random number for every call.
     bool transmit(uint32_t now, uint32_t random, Packet &packet);
     void receive(const Packet &packet, uint32_t now);
@@ -60,7 +62,7 @@ private:
     Key key_;
     model::Status status_;
     bool haveToken_ = false, waiting_ = false, started_ = false;
-    uint32_t token_ = 0, nonce_ = 0, sentAt_ = 0;
+    uint32_t token_ = 0, nonce_ = 0, sentAt_ = 0, pollMs_ = PollMs;
     model::Request request_ = model::Request::None;
     unsigned attempts_ = 0;
     Packet command_;

@@ -74,7 +74,8 @@ void Ui::update(uint32_t now) {
         show(Message::Fault);
         lastPress_ = now;
     }
-    previous_ = state;
+    // Lost contact in between does not make the same fault new. The remote asks rarely when asleep.
+    if (contact(now)) previous_ = state;
 
     if (screen_ != Screen::Waiting && screen_ != Screen::Asleep && now - lastPress_ >= SleepMs)
         screen_ = Screen::Asleep;

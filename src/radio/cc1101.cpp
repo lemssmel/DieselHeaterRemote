@@ -140,6 +140,8 @@ bool Cc1101::beginLink(Power power) {
     return setPower(uint8_t(power), 0x00) && listen();
 }
 
+void Cc1101::idle() { strobe(Idle); }
+
 bool Cc1101::sendPacket(const uint8_t *data, size_t size) {
     if (size == 0 || size > cc1101link::MaxPayload) return false;
     if (!strobe(Idle) || !strobe(FlushReceive) || !strobe(FlushSend) || !select()) return false;

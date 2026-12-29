@@ -18,7 +18,6 @@
 #endif
 
 namespace {
-constexpr Cc1101::Power Power = Cc1101::Power::Minus10dBm;
 const char *const States[] = {"unknown", "off", "starting", "running", "cooling", "fault"};
 
 Cc1101 radio(SPI, PinRadioCs, PinSpiMiso, PinRadioData);
@@ -31,7 +30,7 @@ bool prepare(const char *name) {
     Serial.begin(115200);
     randomSource.begin();
     SPI.begin(PinSpiSck, PinSpiMiso, PinSpiMosi, -1);
-    radioFound = radio.beginLink(Power);
+    radioFound = radio.beginLink();
     delay(1000); // Time for the computer to open the serial port.
     Serial.printf("DieselHeaterRemote linktest, %s. CC1101 %s, key %s.\n", name,
                   radioFound ? "found" : "NOT found", LinkKey.valid() ? "present" : "MISSING");

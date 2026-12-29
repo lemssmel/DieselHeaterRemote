@@ -88,7 +88,7 @@ bool Remote::transmit(uint32_t now, uint32_t random, Packet &packet) {
         }
         packet = command_;
     } else {
-        if (started_ && now - sentAt_ < PollMs) return false;
+        if (started_ && now - sentAt_ < pollMs_) return false;
         nonce_ = random;
         Writer w(packet, Poll);
         w.u32(nonce_);

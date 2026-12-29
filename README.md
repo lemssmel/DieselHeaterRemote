@@ -287,15 +287,21 @@ The arrow keys and Enter are the buttons. The simulator uses the real link with 
 The same menus on an ESP32-C3, also with a simulated heater. The display is also drawn in the serial monitor, so no OLED or buttons are needed. Nothing is transmitted:
 
 ```sh
-pio run -e remote -t upload
+pio run -e demo -t upload
 pio device monitor -e remote
+```
+
+The real program looks the same but asks the heater unit over the radio every two seconds, or once a minute while the display is off. It needs `include/link_key.hpp`. Until the heater unit's program is ready, it can be tried against `linktest_heater` on the other board:
+
+```sh
+pio run -e remote -t upload
 ```
 
 The arrow keys and Enter (or `u`, `n` and `o`) are the buttons. `v` switches between a small image and a large one that needs a window at least 128 characters wide. Ctrl+C quits.
 
 ## The link between the units
 
-The messages are in `lib/link` and the radio in `src/radio`. They work together between two boards, but are not used in the real programs yet.
+The messages are in `lib/link` and the radio in `src/radio`. They work together between two boards. The remote uses them, but the heater unit's real program is not written yet.
 
 The remote asks every two seconds and the heater unit answers with its status. Commands are sent the same way, and the answer tells whether they were accepted.
 
@@ -316,7 +322,7 @@ The key belongs in `include/link_key.hpp`, which Git ignores. In a new copy of t
 
 ### Trying the link
 
-Two boards with a CC1101 each. The heater is a pretend one, and the original remote's codes are not included. **Both programs transmit by themselves**, at -10 dBm: the remote asks every two seconds and the heater unit answers.
+Two boards with a CC1101 each. The heater is a pretend one, and the original remote's codes are not included. **Both programs transmit by themselves**, at +10 dBm: the remote asks every two seconds and the heater unit answers.
 
 ```sh
 pio run -e linktest_remote -t upload    # with display and OK button
@@ -325,7 +331,7 @@ pio run -e linktest_heater -t upload    # the other board
 
 The display shows the number of answers, the signal strength and how long ago the last answer came. OK starts and stops the pretend heater. Both boards have the same USB ID, so connect one at a time when uploading.
 
-**Result:** at the first test the heater unit answered every question, and a start command got through. The signal was usually about -36 dBm. The range has not been measured. Both boards transmit roughly 30 kHz too low according to the RTL-SDR, which does not matter to the link since they are off by about the same amount.
+**Result:** at the first test the heater unit answered every question, and a start command got through. The power was -10 dBm then, and the signal was usually about -36 dBm. The range has not been measured. With the remote's real program and +10 dBm, all 12 questions were answered. Both boards transmit roughly 30 kHz too low according to the RTL-SDR, which does not matter to the link since they are off by about the same amount.
 
 ## The heater unit's logic
 
@@ -336,7 +342,7 @@ The code is in `lib/unit` and has been tested against a pretend heater on a comp
 - **Presses:** M wakes the panel's screen, and two seconds later ON/OFF is sent. Always exactly one ON/OFF per command, even if the heater does not react.
 - **After a command** the unit is busy for 20 seconds, so that the state is certain before the next one.
 - **Lost contact:** a heater started with the remote keeps running for two hours without contact and is then turned off normally, with cooling. Contact within that time restarts the two hours. If the heater does not react to the stop, it is tried again every ten minutes. If the state is unknown, nothing is sent. A heater started from its own panel or the original remote is left alone, and so is one that was already running when the heater unit restarted.
-- **To do in the remote:** it must keep contacting the heater unit now and then while its display is off. Otherwise a sleeping remote counts as lost contact.
+- **A sleeping remote** still contacts the heater unit once a minute, so it does not count as lost contact.
 
 All limits are in `Limits` in `lib/unit/unit.hpp` and, except for the two hours, are **preliminary**. They must be set from logs of the real heater. The biggest uncertainties:
 
