@@ -2,7 +2,32 @@
 
 Remote control with feedback for a diesel heater from Jula.
 
-**Status:** the original remote's signal has been recorded and decoded. The remote's display, buttons and CC1101 work on an ESP32-C3, with a simulated heater. The M button's signal has been transmitted at low power and decoded correctly with an RTL-SDR, but not tried on the heater. The logging program has been started on an ESP32-C3. The sensors, data line and the link between the units have not been tried on real hardware yet.
+**Status:** the original remote's signal has been recorded and decoded. The remote's display, buttons and CC1101 work on an ESP32-C3, with a simulated heater. The heater reacts to all four buttons sent from the ESP32-C3, and has been started that way. The logging program has been started on an ESP32-C3. The sensors, data line and the link between the units have not been tried on real hardware yet.
+
+## The heater
+
+Jula article number 034003, model TSD-Y2, 12 V and 4 kW. From the [manual](https://assets.cdn.jula.com/v2/313559?lastmodified=20260508080730), dated 2026-05-08:
+
+- **The panel's screen** turns off after 5 minutes without a button press, both in standby and in operation. Any button wakes it.
+- **Start** takes about 2 minutes to full operation in one place and 3-5 minutes in another. **Stop** takes about 3 minutes, or 3-5. The panel shows `CLER`. Do not cut the power before it has finished.
+- **M on the original remote** switches between temperature and speed, and UP and DOWN adjust them.
+- **It can stop and start by itself.** At 5 °C above the set temperature it runs for another 15 minutes and stops. At 5 °C below, it starts again. The panel also has a timer.
+- **Supply:** 12 V, at least 15 A. The battery must not be charged while the heater runs.
+- **Supervision:** the manual says that the heater must not be left without supervision when it operates. Remote start goes against that if nobody is there.
+
+| Code | Meaning |
+| --- | --- |
+| E-01 / E-02 | Voltage below 10 V / above 17 V |
+| E-03 | Glow plug: F1 short circuit, F2 open circuit |
+| E-04 | Fuel pump: F1 short circuit, F2 open circuit |
+| E-05 | Casing above 260 °C |
+| E-06 | Fan: F1 short circuit, F2 open circuit, F3 no speed signal |
+| E-07, E-08 | Communication between the panel and the controller. For E-08 the manual's remedy is instead about air or wax in the fuel line |
+| E-09 | Casing temperature sensor: F1 short circuit, F2 open circuit |
+| E-10 | Two failed ignitions in a row |
+| E-11 | Ambient temperature sensor |
+| E-12 | Controller above 100 °C |
+| E-13 | Air inlet too hot |
 
 ## Goals
 
@@ -215,7 +240,7 @@ python3 tools/frames.py private/recordings/onoff/*.cu8
 
 The program in `src/radiotest` imitates the original remote with a CC1101. Transmission is off at startup, is turned on with `t` and turns off again after a minute. The power is low, -10 dBm.
 
-**Result:** M was sent once and recorded with an RTL-SDR on 433.92 MHz. All 7 frames were decoded as M by `tools/frames.py`, and the largest timing error was 6 µs. The other buttons, the range and the heater's reaction have not been tried.
+**Result:** M was sent once and recorded with an RTL-SDR on 433.92 MHz. All 7 frames were decoded as M by `tools/frames.py`, and the largest timing error was 6 µs. The heater's reaction was tried with the program below. The range has not been measured.
 
 ```sh
 pio run -e radiotest -t upload
@@ -239,7 +264,7 @@ pio run -e fieldtest -t upload
 - The power is -10 dBm at startup. OK on *Power* switches between -10, 0 and +10 dBm.
 - Stay by the heater with the original remote at hand, and start with a button other than ON/OFF. See also [Safety](#safety).
 
-**Result:** three presses of M were recorded with an RTL-SDR and all 12 frames were decoded correctly. Not tried on the heater yet.
+**Result:** three presses of M were recorded with an RTL-SDR and all 12 frames were decoded correctly. At the heater, all four buttons worked from about 1.5 m. With the panel dark, one ON/OFF press only woke the screen. The heater was also started from the ESP32-C3.
 
 ## The remote's menus
 
@@ -290,14 +315,15 @@ The code is in `lib/unit` and has been tested against a pretend heater on a comp
 - **State:** calculated from current and exhaust temperature. If a reading is missing for five seconds, the state becomes unknown.
 - **A failed start** is shown as a fault. The heater must then be started on site before remote start works again. This also applies if someone cancels a start from the panel.
 - **Presses:** one press is sent. If the current does not react within three seconds, the screen was off, and another press is sent. Never more than two per command.
-- **After a command** the unit is busy for 20 seconds, so that the panel's screen has time to turn off.
+- **After a command** the unit is busy for 20 seconds. This was meant to let the panel's screen turn off, but the manual says that takes 5 minutes. **To be changed.**
 - **Lost contact:** a heater started with the remote keeps running for two hours without contact and is then turned off normally, with cooling. Contact within that time restarts the two hours. If the heater does not react to the stop, it is tried again every ten minutes. If the state is unknown, nothing is sent. A heater started from its own panel or the original remote is left alone, and so is one that was already running when the heater unit restarted.
 - **To do in the remote:** it must keep contacting the heater unit now and then while its display is off. Otherwise a sleeping remote counts as lost contact.
 
 All limits are in `Limits` in `lib/unit/unit.hpp` and, except for the two hours, are **preliminary**. They must be set from logs of the real heater. The biggest uncertainties:
 
 - Does a stop show in the current within three seconds? Otherwise an unnecessary second press is sent when the screen was already on.
-- How long does the panel's screen stay on?
+- Can M be used to wake the screen, so that a single ON/OFF press is always enough? Then the unit does not have to guess whether the screen is on.
+- The heater can stop and start by itself. The unit does not take that into account yet.
 - How much does the current vary in normal operation?
 
 ## Testing the sensors
@@ -402,7 +428,7 @@ pio device monitor -e datalog --quiet | tee logs/data-1.csv
 
 ## To find out
 
-- [ ] The heater's model and article number
+- [x] The heater's model and article number
 - [x] The heater has its own 433 MHz remote
 - [x] The original remote's frequency, modulation and code
 - [x] The code is fixed
@@ -413,7 +439,7 @@ pio device monitor -e datalog --quiet | tee logs/data-1.csv
 - [x] A short press wakes the screen, another starts or stops
 - [x] The screen is on the heater's panel
 - [ ] Is the same signal sent for both presses? (to be checked with the RTL-SDR)
-- [ ] How long does the screen stay awake after a press?
+- [x] How long does the screen stay awake after a press? 5 minutes according to the manual, not timed
 - [ ] How quickly do start and stop show in the current?
 - [ ] Does the current show when the screen turns on?
 - [ ] What does the current look like at shutdown? The glow plug may run then too and look like a start.
