@@ -203,7 +203,7 @@ Other CC1101 modules can have a different order, also for GND and VCC. Check bef
 
 ## Power supply and measurement
 
-- Set the DC/DC converter to 5 V and measure it **before** connecting the ESP32 to the 5V pin.
+- Set the DC/DC converter to 5 V and measure it **before** connecting the ESP32 to the 5V pin. The one used is set to 5.0 V and 0.8 A. It held 5.0 V at 14.4 V in, and its parts were about 35 °C after 20 minutes with the ESP32 connected.
 - If the shunt is 50 A / 75 mV, its resistance is 1.5 mΩ. The INA226 then measures in steps of about 1.7 mA.
 - Remove the INA226 board's own shunt (often marked `R100`) when using the external one.
 - The shunt goes in the heater's positive wire. Measure across the shunt's small screws.
@@ -331,7 +331,7 @@ pio run -e linktest_heater -t upload    # the other board
 
 The display shows the number of answers, the signal strength and how long ago the last answer came. OK starts and stops the pretend heater. Both boards have the same USB ID, so connect one at a time when uploading.
 
-**Result:** at the first test the heater unit answered every question, and a start command got through. The power was -10 dBm then, and the signal was usually about -36 dBm. The range has not been measured. With the remote's real program and +10 dBm, all 12 questions were answered. Both boards transmit roughly 30 kHz too low according to the RTL-SDR, which does not matter to the link since they are off by about the same amount.
+**Result:** at the first test the heater unit answered every question, and a start command got through. The power was -10 dBm then, and the signal was usually about -36 dBm. With the remote's real program and +10 dBm, all 12 questions were answered, and the remote still had contact at about 50 m with the heater unit's board indoors. It has not been tried from inside the car. Both boards transmit roughly 30 kHz too low according to the RTL-SDR, which does not matter to the link since they are off by about the same amount.
 
 ## The heater unit's logic
 
