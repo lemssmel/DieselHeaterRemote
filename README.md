@@ -225,7 +225,21 @@ pio device monitor -e radiotest
 1. Connect the CC1101 according to the pin table, with 3.3 V, and screw on the antenna.
 2. Check that the program finds the CC1101.
 3. Record your own transmission with the RTL-SDR, away from the heater, and compare it with the original using `tools/frames.py`.
-4. Then try it on site by the heater.
+4. Then try it on site by the heater, with the program below.
+
+### By the heater, without a computer
+
+The program in `src/fieldtest` uses the remote's display and buttons and can run from a power bank. Up and Down choose between M, UP, DOWN, ON/OFF and the power.
+
+```sh
+pio run -e fieldtest -t upload
+```
+
+- Nothing is transmitted until OK is held for one second, or two for ON/OFF. Each hold sends 4 frames once, as a short press on the original remote.
+- The power is -10 dBm at startup. OK on *Power* switches between -10, 0 and +10 dBm.
+- Stay by the heater with the original remote at hand, and start with a button other than ON/OFF. See also [Safety](#safety).
+
+**Result:** three presses of M were recorded with an RTL-SDR and all 12 frames were decoded correctly. Not tried on the heater yet.
 
 ## The remote's menus
 

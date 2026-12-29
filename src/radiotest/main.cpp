@@ -4,7 +4,7 @@
 #include <SPI.h>
 
 #include "cc1101.hpp"
-#include "heater_frame.hpp"
+#include "heater_transmit.hpp"
 #include "pins.hpp"
 #if __has_include("heater_codes.hpp")
 #include "heater_codes.hpp"
@@ -43,11 +43,6 @@ void findRadio() {
     else Serial.println("CC1101 does not answer. Check 3.3 V, GND and the SPI wires.");
 }
 
-// Waits until a fixed point in time, so that small errors do not add up.
-void waitUntil(uint32_t us) {
-    while (int32_t(micros() - us) < 0) {}
-}
-
 void send(const Command &command) {
     if (!heater::validCode(command.code)) {
         Serial.printf("%s: the code is missing in include/heater_codes.hpp.\n", command.name);
@@ -57,27 +52,12 @@ void send(const Command &command) {
         Serial.printf("%s: nothing sent. Turn on transmission with t.\n", command.name);
         return;
     }
-    if (!radio.startTransmit()) {
+    const uint32_t start = micros();
+    uint32_t worst = 0;
+    if (!transmitPress(radio, command.code, heater::FrameRepeats, worst)) {
         Serial.println("The transmitter did not start.");
         return;
     }
-    const uint32_t start = micros();
-    uint32_t next = start;
-    uint32_t worst = 0;
-    for (unsigned repeat = 0; repeat < heater::FrameRepeats; ++repeat) {
-        for (size_t bit = 0; bit < heater::FrameBits; ++bit) {
-            const heater::Pulse pulse = heater::pulse(command.code, bit);
-            radio.carrier(true);
-            const uint32_t late = micros() - next;
-            if (late > worst) worst = late;
-            next += pulse.onUs;
-            waitUntil(next);
-            radio.carrier(false);
-            next += pulse.offUs;
-            waitUntil(next);
-        }
-    }
-    radio.stop();
     Serial.printf("%s: %u frames sent in %lu ms, largest timing error %lu us.\n", command.name,
                   heater::FrameRepeats, (unsigned long)((micros() - start) / 1000), (unsigned long)worst);
 }
