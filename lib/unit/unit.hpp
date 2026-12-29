@@ -3,13 +3,16 @@
 
 #include "model.hpp"
 
-// The heater unit's logic: what is the heater doing, and when may the remote's ON/OFF be sent?
+// The heater unit's logic: what is the heater doing, and when may the original remote's ON/OFF be sent?
 // No hardware, so everything can be tested on a computer.
 namespace unit {
 
 struct Sample {
     float amps = NAN, exhaustC = NAN;
 };
+
+// A button on the original remote.
+enum class Button : uint8_t { None, M, OnOff };
 
 // ALL VALUES ARE PRELIMINARY and must be set from logs of the real heater.
 struct Limits {
@@ -25,9 +28,9 @@ struct Limits {
     uint32_t observeMs = 30000; // Time to judge a heater that is already working
     uint32_t startMs = 600000;  // Longest time for a start
     uint32_t reactMs = 1000;    // A reaction must be visible for this long
-    uint32_t firstMs = 3000;    // Wait after the first press. Must be shorter than the screen stays on
-    uint32_t secondMs = 15000;  // Wait after the second press
-    uint32_t quietMs = 20000;   // Pause after a command, so that the screen is surely off again
+    uint32_t wakeMs = 2000;     // From M to ON/OFF. The screen stays on for 5 minutes
+    uint32_t waitMs = 15000;    // Longest wait for a reaction to ON/OFF
+    uint32_t quietMs = 20000;   // Pause after a command, so that the state is certain before the next
     // Decided by the user, not a guess: a heater started with the remote runs this long without contact
     uint32_t contactMs = 2 * 60 * 60 * 1000;
     uint32_t retryMs = 10 * 60 * 1000; // Time between attempts if that stop does not work
@@ -37,8 +40,8 @@ class Unit {
 public:
     explicit Unit(const Limits &limits = Limits()) : limits_(limits) {}
 
-    // Called several times a second. True when ON/OFF must be sent once, now.
-    bool update(const Sample &sample, uint32_t now);
+    // Called several times a second. The returned button must be sent once, now.
+    Button update(const Sample &sample, uint32_t now);
     // False if the command does not fit the state or if the last one is not finished.
     bool request(model::Request request, uint32_t now);
 
@@ -49,12 +52,12 @@ public:
     bool ready() const { return phase_ == Phase::Idle; }
 
 private:
-    enum class Phase : uint8_t { Idle, Begin, First, Second, Quiet };
+    enum class Phase : uint8_t { Idle, Begin, Wake, Wait, Quiet };
 
     void enter(model::Heater state, uint32_t now);
     void watchContact(uint32_t now);
     void estimate(const Sample &sample, uint32_t now);
-    bool press(const Sample &sample, uint32_t now);
+    Button press(const Sample &sample, uint32_t now);
     void next(Phase phase, uint32_t now) { phase_ = phase; phaseAt_ = now; }
 
     Limits limits_;

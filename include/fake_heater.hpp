@@ -2,20 +2,27 @@
 #include <cmath>
 #include <cstdint>
 
-// Pretend heater with a panel, for tests and the simulator. It has the same ON/OFF button as
-// the original remote: the first press turns on the screen, the next starts or stops the heater.
+// Pretend heater with a panel, for tests and the simulator. It has the same buttons as the original
+// remote: any button turns on the screen, and ON/OFF starts or stops the heater if it is already on.
 // Current, temperatures and times are made up, and it starts faster than a real heater.
 class FakeHeater {
 public:
     enum class State : uint8_t { Off, Starting, Running, Cooling };
 
-    uint32_t screenMs = 10000;  // How long the screen stays on
+    uint32_t screenMs = 300000; // How long the screen stays on, from the manual
     bool shutdownGlow = true;   // The glow plug also runs at shutdown
     bool lights = true;         // Ignites when started
     bool deaf = false;          // Does not hear the radio
     float airC = 7.5f, exhaustC = 8;
 
-    void press(uint32_t now) {
+    void pressM(uint32_t now) { // Only turns on the screen here. The settings are not included.
+        if (deaf) return;
+        advance(now);
+        screenAt_ = now;
+        lit_ = true;
+    }
+
+    void press(uint32_t now) { // ON/OFF
         if (deaf) return;
         advance(now);
         const bool awake = screenOn(now);

@@ -85,9 +85,10 @@ int interactive() {
         unit::Sample sample;
         sample.amps = heater.amps();
         sample.exhaustC = heater.exhaustC;
-        if (logic.update(sample, now)) { // ON/OFF is sent as from the original remote
-            ++presses;
-            heater.press(now);
+        switch (logic.update(sample, now)) { // Sent as from the original remote
+        case unit::Button::None: break;
+        case unit::Button::M: heater.pressM(now); break;
+        case unit::Button::OnOff: ++presses; heater.press(now); break;
         }
         ui::Status actual;
         actual.heater = logic.state();

@@ -85,57 +85,58 @@ bool Unit::request(Request request, uint32_t now) {
     return true;
 }
 
-// The first press turns on the panel's screen and the second starts or stops the heater. If the
-// screen is already on, the first is enough. The second is sent only if the heater did not react.
-bool Unit::press(const Sample &s, uint32_t now) {
-    if (std::isnan(s.amps)) return false;
+// ON/OFF only turns on the panel's screen if it is off, and otherwise starts or stops the heater.
+// M is therefore sent first. It turns on the screen but neither starts nor stops anything, so that
+// ON/OFF is needed exactly once, whether the screen was on or not.
+Button Unit::press(const Sample &s, uint32_t now) {
+    if (std::isnan(s.amps)) return Button::None;
 
-    if (phase_ == Phase::Idle) { // Normal current to compare with, averaged over about 10 s
+    switch (phase_) {
+    case Phase::Idle: { // Normal current to compare with, averaged over about 10 s
         const float dt = haveAverage_ ? (now - averagedAt_) / 1000.0f : 0;
         average_ = haveAverage_ ? average_ + (s.amps - average_) * (dt < 10 ? dt / 10 : 1) : s.amps;
         haveAverage_ = true;
         averagedAt_ = now;
-        return false;
+        break;
     }
-    if (phase_ == Phase::Quiet) {
-        if (now - phaseAt_ >= limits_.quietMs) {
-            phase_ = Phase::Idle;
-            haveAverage_ = false;
-        }
-        return false;
-    }
-
-    if (phase_ == Phase::Begin) {
+    case Phase::Begin:
         if (request_ != model::allowed(state_)) {
             phase_ = Phase::Idle;
-            return false;
+            break;
         }
         if (!haveAverage_) average_ = s.amps; // Right after an earlier command
-        next(Phase::First, now);
-        return true;
-    }
-
-    const bool reaction = request_ == Request::Start ? s.amps > limits_.activeAmps
-                                                     : std::fabs(s.amps - average_) > limits_.changeAmps;
-    if (reaction && !reacting_) reactingAt_ = now;
-    reacting_ = reaction;
-    if (reaction && now - reactingAt_ >= limits_.reactMs) {
-        if (request_ == Request::Stop && (state_ == Heater::Starting || state_ == Heater::Running))
-            enter(Heater::Cooling, now);
-        next(Phase::Quiet, now);
-        return false;
-    }
-    if (phase_ == Phase::First && now - phaseAt_ >= limits_.firstMs) {
-        if (reaction) return false; // Wait until the reaction is certain
-        if (request_ != model::allowed(state_)) { // Someone else got there first, or a sensor is missing
+        next(Phase::Wake, now);
+        return Button::M;
+    case Phase::Wake:
+        if (now - phaseAt_ < limits_.wakeMs) break;
+        // Someone else may have got there first, or a sensor may be missing.
+        if (request_ != model::allowed(state_) || (request_ == Request::Start && s.amps > limits_.activeAmps)) {
             next(Phase::Quiet, now);
-            return false;
+            break;
         }
-        next(Phase::Second, now);
-        return true;
+        next(Phase::Wait, now);
+        return Button::OnOff;
+    case Phase::Wait: {
+        const bool reaction = request_ == Request::Start ? s.amps > limits_.activeAmps
+                                                         : std::fabs(s.amps - average_) > limits_.changeAmps;
+        if (reaction && !reacting_) reactingAt_ = now;
+        reacting_ = reaction;
+        if (reaction && now - reactingAt_ >= limits_.reactMs) {
+            if (request_ == Request::Stop && (state_ == Heater::Starting || state_ == Heater::Running))
+                enter(Heater::Cooling, now);
+            next(Phase::Quiet, now);
+        } else if (now - phaseAt_ >= limits_.waitMs) {
+            next(Phase::Quiet, now);
+        }
+        break;
     }
-    if (phase_ == Phase::Second && now - phaseAt_ >= limits_.secondMs) next(Phase::Quiet, now);
-    return false;
+    case Phase::Quiet:
+        if (now - phaseAt_ < limits_.quietMs) break;
+        phase_ = Phase::Idle;
+        haveAverage_ = false;
+        break;
+    }
+    return Button::None;
 }
 
 // Stops a heater that was started with the remote if contact has been lost for too long.
@@ -153,7 +154,7 @@ void Unit::watchContact(uint32_t now) {
     }
 }
 
-bool Unit::update(const Sample &sample, uint32_t now) {
+Button Unit::update(const Sample &sample, uint32_t now) {
     estimate(sample, now);
     watchContact(now);
     return press(sample, now);

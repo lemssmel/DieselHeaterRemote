@@ -84,14 +84,14 @@ The original remote has **the same button for start and stop**. The heater unit 
 | Cooling | Wait until it is off | Do nothing |
 | Unknown, for example after a sensor error | Do not transmit, show an error | Do not transmit, show an error |
 
-A short press wakes the screen on the heater's panel, and another short press starts or stops the heater. The original remote probably transmits the same signal both times. If the screen is already awake, one press is enough, so two presses in a row can give the wrong result. Proposal:
+ON/OFF only wakes the screen on the heater's panel if it is off. If it is already on, the same press starts or stops the heater, and the screen stays on for 5 minutes. The heater unit therefore does this:
 
-1. Send one press.
-2. Check whether the heater reacts. If it does, the screen was already awake and the job is done.
-3. If nothing happens, the screen is now awake. Send another press before it turns off.
+1. Send M once. It wakes the screen but neither starts nor stops the heater.
+2. Wait two seconds and check that the command still fits the heater's state.
+3. Send ON/OFF once.
 4. Check that the heater reacts. Otherwise show an error.
 
-This only works if a reaction is visible on the data line or in the measurements before the screen turns off. Otherwise the heater unit must wait until the screen is certain to be off and then send two presses. The current may show when the screen turns on, in which case it is possible to measure directly whether it is awake.
+Then it does not matter whether the screen was on or off. If M is lost, ON/OFF at most wakes the screen or does what was intended.
 
 After transmitting, the heater unit waits for the data line or the measurements to show a reaction. It does not transmit again until the state is certain. How long that takes will be determined from the logs.
 
@@ -314,15 +314,15 @@ The code is in `lib/unit` and has been tested against a pretend heater on a comp
 
 - **State:** calculated from current and exhaust temperature. If a reading is missing for five seconds, the state becomes unknown.
 - **A failed start** is shown as a fault. The heater must then be started on site before remote start works again. This also applies if someone cancels a start from the panel.
-- **Presses:** one press is sent. If the current does not react within three seconds, the screen was off, and another press is sent. Never more than two per command.
-- **After a command** the unit is busy for 20 seconds. This was meant to let the panel's screen turn off, but the manual says that takes 5 minutes. **To be changed.**
+- **Presses:** M wakes the panel's screen, and two seconds later ON/OFF is sent. Always exactly one ON/OFF per command, even if the heater does not react.
+- **After a command** the unit is busy for 20 seconds, so that the state is certain before the next one.
 - **Lost contact:** a heater started with the remote keeps running for two hours without contact and is then turned off normally, with cooling. Contact within that time restarts the two hours. If the heater does not react to the stop, it is tried again every ten minutes. If the state is unknown, nothing is sent. A heater started from its own panel or the original remote is left alone, and so is one that was already running when the heater unit restarted.
 - **To do in the remote:** it must keep contacting the heater unit now and then while its display is off. Otherwise a sleeping remote counts as lost contact.
 
 All limits are in `Limits` in `lib/unit/unit.hpp` and, except for the two hours, are **preliminary**. They must be set from logs of the real heater. The biggest uncertainties:
 
-- Does a stop show in the current within three seconds? Otherwise an unnecessary second press is sent when the screen was already on.
-- Can M be used to wake the screen, so that a single ON/OFF press is always enough? Then the unit does not have to guess whether the screen is on.
+- How soon does a stop show in the current? If it does not show within 15 seconds, the unit thinks that the heater did not hear.
+- What does ON/OFF do while the heater is cooling down? The unit never sends it then, but its picture of the state can be wrong.
 - The heater can stop and start by itself. The unit does not take that into account yet.
 - How much does the current vary in normal operation?
 
@@ -438,7 +438,7 @@ pio device monitor -e datalog --quiet | tee logs/data-1.csv
 - [x] The original remote has the same button for start and stop
 - [x] A short press wakes the screen, another starts or stops
 - [x] The screen is on the heater's panel
-- [ ] Is the same signal sent for both presses? (to be checked with the RTL-SDR)
+- [x] Is the same signal sent for both presses? The ESP32-C3 sends the same signal each time, and both wake and start work
 - [x] How long does the screen stay awake after a press? 5 minutes according to the manual, not timed
 - [ ] How quickly do start and stop show in the current?
 - [ ] Does the current show when the screen turns on?

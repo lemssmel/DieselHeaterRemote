@@ -14,7 +14,7 @@ struct Rig {
     FakeHeater heater;
     unit::Unit unit;
     uint32_t now = 0;
-    unsigned presses = 0;
+    unsigned presses = 0, wakes = 0; // ON/OFF and M sent by the unit
     bool sensors = true;
 
     void step() {
@@ -25,10 +25,15 @@ struct Rig {
             s.amps = heater.amps();
             s.exhaustC = heater.exhaustC;
         }
-        if (unit.update(s, now)) {
-            ++presses;
-            heater.press(now);
+        switch (unit.update(s, now)) {
+        case unit::Button::None: break;
+        case unit::Button::M: ++wakes; heater.pressM(now); break;
+        case unit::Button::OnOff: ++presses; heater.press(now); break;
         }
+    }
+    void panel() { // Someone starts or stops the heater on site
+        heater.pressM(now);
+        heater.press(now);
     }
     void run(uint32_t seconds) { for (uint32_t i = 0; i < seconds * 10; ++i) step(); }
     bool until(State state, uint32_t seconds) {
@@ -40,7 +45,7 @@ struct Rig {
         TEST_ASSERT_TRUE(unit.request(Request::Start, now));
         TEST_ASSERT_TRUE(until(State::Running, 90));
         run(60);
-        presses = 0;
+        presses = wakes = 0;
     }
 };
 #define STATE(expected, rig) TEST_ASSERT_TRUE((rig).unit.state() == State::expected)
@@ -57,43 +62,78 @@ void test_full_cycle() {
         TEST_ASSERT_TRUE(r.unit.request(Request::Start, r.now));
         TEST_ASSERT_FALSE(r.unit.request(Request::Start, r.now)); // Busy
         TEST_ASSERT_TRUE(r.until(State::Starting, 15));
-        TEST_ASSERT_EQUAL(2, r.presses); // The screen was off
+        TEST_ASSERT_EQUAL(1, r.presses);
+        TEST_ASSERT_EQUAL(1, r.wakes);
         TEST_ASSERT_TRUE(r.until(State::Running, 60));
         r.run(120);
         STATE(Running, r);
-        TEST_ASSERT_EQUAL(2, r.presses);
+        TEST_ASSERT_EQUAL(1, r.presses);
 
         TEST_ASSERT_TRUE(r.unit.request(Request::Stop, r.now));
         TEST_ASSERT_TRUE(r.until(State::Cooling, 15));
         ACTUAL(Cooling, r);
-        TEST_ASSERT_EQUAL(4, r.presses);
+        TEST_ASSERT_EQUAL(2, r.presses);
         TEST_ASSERT_TRUE(r.until(State::Off, 300));
         ACTUAL(Off, r);
         r.run(300);
         STATE(Off, r);
-        TEST_ASSERT_EQUAL(4, r.presses);
+        TEST_ASSERT_EQUAL(2, r.presses);
     }
 }
 
-void test_screen_already_on() {
+// One ON/OFF is enough whether the screen is on, off or goes off at the worst moment.
+void test_screen_on_or_off() {
+    for (uint32_t before : {0u, 5u, 290u, 298u, 299u, 300u, 301u, 400u}) { // Seconds since the screen was turned on
+        Rig r;
+        r.until(State::Off, 10);
+        r.heater.pressM(r.now);
+        r.run(before);
+        TEST_ASSERT_TRUE(r.unit.request(Request::Start, r.now));
+        r.run(100);
+        ACTUAL(Running, r);
+        STATE(Running, r);
+        TEST_ASSERT_EQUAL(1, r.presses);
+
+        r.run(400);
+        r.heater.pressM(r.now);
+        r.run(before);
+        TEST_ASSERT_TRUE(r.unit.request(Request::Stop, r.now));
+        r.run(30);
+        ACTUAL(Cooling, r);
+        STATE(Cooling, r);
+        TEST_ASSERT_EQUAL(2, r.presses);
+    }
+}
+
+// M is lost: ON/OFF only turns on the screen, and the next attempt works.
+void test_lost_wake() {
     Rig r;
     r.until(State::Off, 10);
-    r.heater.press(r.now); // Someone turned on the screen
-    TEST_ASSERT_TRUE(r.unit.request(Request::Start, r.now));
-    r.run(10);
-    ACTUAL(Starting, r);
+    r.heater.deaf = true;
+    r.unit.request(Request::Start, r.now);
+    r.step();
+    TEST_ASSERT_EQUAL(1, r.wakes);
+    r.heater.deaf = false;
     r.run(60);
-    ACTUAL(Running, r);
     TEST_ASSERT_EQUAL(1, r.presses);
+    ACTUAL(Off, r);
+    STATE(Off, r);
+    TEST_ASSERT_TRUE(r.unit.request(Request::Start, r.now));
+    r.run(100);
+    ACTUAL(Running, r);
+    TEST_ASSERT_EQUAL(2, r.presses);
+}
 
-    Rig s;
-    s.running();
-    s.heater.press(s.now);
-    TEST_ASSERT_TRUE(s.unit.request(Request::Stop, s.now));
-    s.run(30);
-    TEST_ASSERT_EQUAL(1, s.presses);
-    ACTUAL(Cooling, s);
-    STATE(Cooling, s);
+// Someone starts the heater on site between M and ON/OFF. It must not be turned off again.
+void test_started_on_site_at_the_same_time() {
+    Rig r;
+    r.until(State::Off, 10);
+    r.unit.request(Request::Start, r.now);
+    r.run(1);
+    r.panel();
+    r.run(100);
+    ACTUAL(Running, r);
+    TEST_ASSERT_EQUAL(0, r.presses);
 }
 
 void test_heater_does_not_hear() {
@@ -104,7 +144,7 @@ void test_heater_does_not_hear() {
     r.run(18);
     TEST_ASSERT_FALSE(r.unit.ready());
     r.run(300);
-    TEST_ASSERT_EQUAL(2, r.presses); // Never more on its own
+    TEST_ASSERT_EQUAL(1, r.presses); // Never more on its own
     TEST_ASSERT_TRUE(r.unit.ready());
     STATE(Off, r);
 }
@@ -119,8 +159,7 @@ void test_failed_start() {
     STATE(Fault, r);
     TEST_ASSERT_FALSE(r.unit.request(Request::Start, r.now));
     r.heater.lights = true;
-    r.heater.press(r.now); // Started on site
-    r.heater.press(r.now);
+    r.panel(); // Started on site
     TEST_ASSERT_TRUE(r.until(State::Running, 90));
 }
 
@@ -141,13 +180,11 @@ void test_stop_during_start() {
 void test_used_from_the_panel() {
     Rig r;
     r.until(State::Off, 10);
-    r.heater.press(r.now);
-    r.heater.press(r.now);
+    r.panel();
     TEST_ASSERT_TRUE(r.until(State::Starting, 5));
     TEST_ASSERT_TRUE(r.until(State::Running, 90));
     r.run(60);
-    r.heater.press(r.now);
-    r.heater.press(r.now);
+    r.panel();
     TEST_ASSERT_TRUE(r.until(State::Cooling, 60));
     TEST_ASSERT_TRUE(r.until(State::Off, 300));
     TEST_ASSERT_EQUAL(0, r.presses);
@@ -160,8 +197,7 @@ void test_unit_restarts_while_heater_works() {
     r.run(5);
     STATE(Unknown, r);
     TEST_ASSERT_TRUE(r.until(State::Running, 40));
-    r.heater.press(r.now);
-    r.heater.press(r.now);
+    r.panel();
     r.unit = unit::Unit();
     TEST_ASSERT_TRUE(r.until(State::Cooling, 40));
 }
@@ -182,7 +218,8 @@ void test_missing_sensor() {
     r.step();
     r.sensors = false;
     r.run(60);
-    TEST_ASSERT_EQUAL(1, r.presses);
+    TEST_ASSERT_EQUAL(1, r.wakes);
+    TEST_ASSERT_EQUAL(0, r.presses);
 }
 
 void test_power_lost_when_hot() {
@@ -221,11 +258,11 @@ void test_lost_contact_stops_after_two_hours() {
         TEST_ASSERT_EQUAL(0, r.presses);
         r.run(30);
         ACTUAL(Cooling, r); // Normal shutdown with cooling
-        TEST_ASSERT_EQUAL(2, r.presses);
+        TEST_ASSERT_EQUAL(1, r.presses);
         TEST_ASSERT_TRUE(r.until(State::Off, 300));
         r.run(TwoHours);
         ACTUAL(Off, r);
-        TEST_ASSERT_EQUAL(2, r.presses);
+        TEST_ASSERT_EQUAL(1, r.presses);
     }
 }
 
@@ -246,8 +283,7 @@ void test_panel_start_is_left_alone() {
     r.run(300);
     ACTUAL(Off, r);
     r.presses = 0;
-    r.heater.press(r.now);
-    r.heater.press(r.now);
+    r.panel();
     TEST_ASSERT_TRUE(r.until(State::Running, 90));
     r.run(2 * TwoHours);
     ACTUAL(Running, r);
@@ -260,13 +296,13 @@ void test_lost_contact_stop_is_retried() {
     r.unit.contact(r.now);
     r.heater.deaf = true;
     r.run(TwoHours + 60);
-    TEST_ASSERT_EQUAL(2, r.presses);
+    TEST_ASSERT_EQUAL(1, r.presses);
     ACTUAL(Running, r);
     r.heater.deaf = false;
     r.run(500);
-    TEST_ASSERT_EQUAL(2, r.presses); // Waits ten minutes
+    TEST_ASSERT_EQUAL(1, r.presses); // Waits ten minutes
     r.run(70);
-    TEST_ASSERT_EQUAL(4, r.presses);
+    TEST_ASSERT_EQUAL(2, r.presses);
     ACTUAL(Cooling, r);
     TEST_ASSERT_TRUE(r.until(State::Off, 300));
 }
@@ -274,7 +310,9 @@ void test_lost_contact_stop_is_retried() {
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_full_cycle);
-    RUN_TEST(test_screen_already_on);
+    RUN_TEST(test_screen_on_or_off);
+    RUN_TEST(test_lost_wake);
+    RUN_TEST(test_started_on_site_at_the_same_time);
     RUN_TEST(test_heater_does_not_hear);
     RUN_TEST(test_failed_start);
     RUN_TEST(test_stop_during_start);
