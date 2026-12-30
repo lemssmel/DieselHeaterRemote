@@ -2,7 +2,7 @@
 
 Remote control with feedback for a diesel heater from Jula.
 
-**Status:** the original remote's signal has been recorded and decoded. The remote's display, buttons and CC1101 work on an ESP32-C3, with a simulated heater. The heater reacts to all four buttons sent from the ESP32-C3, and has been started that way. The logging program has been started on an ESP32-C3. The two-way link works between two boards, and the remote and the heater unit have their real programs. The sensors and the data line have not been tried on real hardware yet.
+**Status:** the original remote's signal has been recorded and decoded. The remote's display, buttons and CC1101 work on an ESP32-C3, with a simulated heater. The heater reacts to all four buttons sent from the ESP32-C3, and has been started that way. The logging program has been started on an ESP32-C3. The two-way link works between two boards, and the remote and the heater unit have their real programs. The sensors work at the table, but have not been tried on the heater. The data line has not been tried yet.
 
 ## The heater
 
@@ -335,7 +335,7 @@ The display shows the number of answers, the signal strength and how long ago th
 
 ## The heater unit's logic
 
-The logic is in `lib/unit` and has been tested against a pretend heater on a computer. The program in `src/heater` connects it to the sensors and the radio. It does not read the data line. Without the sensors it has been tried together with the remote: the remote gets contact, shows *Unknown state* and cannot start anything. **It has not been tried with the sensors or the heater yet.**
+The logic is in `lib/unit` and has been tested against a pretend heater on a computer. The program in `src/heater` connects it to the sensors and the radio. It does not read the data line. It has been tried together with the remote at the table. Without the sensors the remote shows *Unknown state* and cannot start anything. With them it shows *Off* and the readings. **It has not been tried with the heater yet.** The state is also *Off* when the heater has no power, because no current flows then.
 
 ```sh
 pio run -e heater -t upload
@@ -378,7 +378,8 @@ pio device monitor --quiet | tee logs/start-1.csv
 
 - Start with only USB and the sensors, without the heater. An empty field means the sensor does not answer.
 - Power the ESP32 from **either** USB or the DC/DC converter, not both.
-- When the INA226 measures the heater, the ESP32 and the 12 V battery must share ground.
+- When the INA226 measures the heater, the ESP32 and the 12 V battery must share ground. Without it the current reads far too low, and the error grows with the voltage.
+- **Tested at the table:** with a 47 Ω resistor the shunt and INA226 showed 0.252 A at 12 V and 0.123 A at 6 V, as expected. The thermocouple followed when it was warmed to 77 °C, and the DS18B20 showed room temperature.
 - If the current is negative, the shunt's sense wires are swapped.
 - The MAX6675 shows 0 even when it is colder than 0 °C.
 - If the serial port is not found when uploading: hold BOOT, press RESET and release BOOT.
@@ -480,7 +481,7 @@ pio device monitor -e datalog --quiet | tee logs/data-1.csv
 - [ ] Which wires go to the panel, and which one is data?
 - [ ] The data line's voltage and speed
 - [ ] Does the data line show the state, error codes and whether the screen is awake?
-- [ ] Is the shunt marked 75 mV?
+- [x] Is the shunt marked 75 mV? Yes, 50 A 75 mV.
 - [x] The temperature board is a MAX6675
 - [ ] Desired range
 
