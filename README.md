@@ -2,7 +2,50 @@
 
 Remote control with feedback for a diesel heater from Jula.
 
+> **Warning: this is a hobby project that controls something that burns diesel. Use it at your own risk.**
+>
+> - **It is not finished.** It has never started or stopped a real heater with its final program, and the limits that decide what the heater is doing are guesses.
+> - **Danger to life:** exhaust contains carbon monoxide. It must be led outside, and there must be a carbon monoxide alarm where people are. Never start the heater in a garage or another enclosed space.
+> - **Fire:** nothing flammable may be near the heater or its exhaust.
+> - **Do not leave the heater unattended.** The heater's manual forbids it. Only start it when you are nearby and know that it is safe.
+> - **Never cut the heater's 12 V** while it runs or cools down.
+>
+> Read [Safety](#safety) before you build or start anything. The project has no connection to Jula or the heater's manufacturer.
+
 **Status:** the original remote's signal has been recorded and decoded. The remote's display, buttons and CC1101 work on an ESP32-C3, with a simulated heater. The heater reacts to all four buttons sent from the ESP32-C3, and has been started that way. The logging program has been started on an ESP32-C3. The two-way link works between two boards, and the remote and the heater unit have their real programs. The sensors work at the table, but have not been tried on the heater. The data line has not been tried yet.
+
+## Build your own
+
+The [wiring diagram](docs/wiring.pdf) is four A4 pages in black and white: the heater unit, its 12 V side, the remote, and a list to tick off.
+
+**Will it fit your heater?** It has only been tried with a Jula 034003 (TSD-Y2). Similar heaters can have another remote. This project needs one with a fixed code of 33 bits at 433.92 MHz and the timing in [the original remote's signal](#the-original-remotes-signal), and the same button for start and stop. You need an RTL-SDR to find out. If your remote is different, the program must be changed.
+
+1. **Get the parts** in [Parts](#parts). You also need a multimeter, a soldering iron and a Linux computer with [PlatformIO](https://platformio.org), `rtl_433` and Python with NumPy.
+2. **Test the program** on the computer: `pio test -e native`. Try the menus with `make -C sim run`.
+3. **Record your own remote,** away from the heater and one button at a time, as described in [the original remote's signal](#the-original-remotes-signal). Then show the codes:
+
+   ```sh
+   python3 tools/frames.py --codes private/recordings/onoff/*.cu8
+   ```
+
+   The code that appears in most frames is the button's. Record it at least twice: if it differs, the remote has a rolling code and this method does not work.
+4. **Fill in the codes and the key.** Git ignores both files. Never share them.
+
+   ```sh
+   cp include/heater_codes.example.hpp include/heater_codes.hpp
+   cp include/link_key.example.hpp include/link_key.hpp
+   ```
+
+   Each file explains what to fill in. Use the same key for both units.
+5. **Build the remote** from page 3 and upload `demo`. It has a pretend heater and transmits nothing.
+6. **Build the heater unit** from page 1. Set the DC/DC converter to 5.0 V before it is connected. Upload `sensortest` and check each sensor: warm the thermocouple and measure a known current through the shunt, see [Testing the sensors](#testing-the-sensors).
+7. **Check your transmission** with `radiotest` and the RTL-SDR, away from the heater. Then try `fieldtest` on site, starting with M.
+8. **Try both units together** at the table with `heater` and `remote`, with the heater without power or out of range. Only cut its power when it is off and has cooled down.
+9. **Mount the heater unit** from page 2, with the heater off, cooled down and without 12 V.
+10. **Log some normal starts and stops** with the original remote, and leave our remote off. Set `Limits` in `lib/unit/unit.hpp` from your own log. This has not been done yet, so there are no tested values to copy.
+11. **Make the first start with your own remote** on site, with the original remote at hand.
+
+The rules for radio transmitters differ between countries. Check which frequencies, power and transmission times are allowed where you live. The units use at most +10 dBm on 433.92 and 434.40 MHz.
 
 ## The heater
 
@@ -125,15 +168,16 @@ Otherwise the imitated original remote is used.
 | ESP32-C3 SuperMini | 1 | 1 | |
 | CC1101 433 MHz with antenna | 1 | 1 | 3.3 V only |
 | MAX6675 | 1 | | Exhaust temperature, 0 to 1024 °C |
-| Type K thermocouple, insulated tip | 1 | | Check whether it is already here |
+| Type K thermocouple, insulated tip | 1 | | Often sold with the MAX6675 |
 | DS18B20 | 1 | | Room or outlet air |
 | INA226 | 1 | | Current and voltage |
 | FL-2C shunt, 50 A | 1 | | Check that it is marked 75 mV |
-| DC/DC converter | 1 | | Already here. 12 V to 5 V |
-| Fuse | 1 | | Close to the battery, for the electronics' supply |
+| DC/DC converter | 1 | | 12 V to 5 V. Input for at least 20 V, preferably 30 V |
+| Fuse with holder, at most 1 A | 4 | | One for the electronics' supply, close to the battery, and one each for IN+, IN- and VBS, close to the shunt |
+| Switch | 1 | 1 | In the wire to the 5V pin |
 | OLED SSD1306 0.96" | | 1 | |
 | 12x12 push button | | 3 | |
-| 18650 with charging module | | 1 | Already here |
+| 18650 with holder and charging module | | 1 | The module must have battery protection (OUT+ and OUT-) |
 
 ### Resistors
 
@@ -158,12 +202,11 @@ The data line values apply if the signal is 5 V. Measure first:
 
 - Breadboard and jumper wires
 - Ceramic capacitors, 100 nF
-- Fuse holder and fuse, for example 1 A, for the electronics' 12 V supply
 - Heat shrink tubing
 
 ## Suggested pinout
 
-The remote's pins have been tried on real hardware, except the battery voltage. The heater unit's have not. Compare with the markings on the board.
+The [wiring diagram](docs/wiring.pdf) shows the same thing for printing. The pins have been tried on real hardware, except the remote's battery voltage and the heater unit's data line. Compare with the markings on the board.
 
 | GPIO | Heater unit | Remote |
 | --- | --- | --- |
@@ -206,7 +249,7 @@ Other CC1101 modules can have a different order, also for GND and VCC. Check bef
 - Set the DC/DC converter to 5 V and measure it **before** connecting the ESP32 to the 5V pin. The one used is set to 5.0 V and 0.8 A. It held 5.0 V at 14.4 V in, and its parts were about 35 °C after 20 minutes with the ESP32 connected.
 - If the shunt is 50 A / 75 mV, its resistance is 1.5 mΩ. The INA226 then measures in steps of about 1.7 mA.
 - Remove the INA226 board's own shunt (often marked `R100`) when using the external one.
-- The shunt goes in the heater's positive wire. Measure across the shunt's small screws.
+- The shunt goes in the heater's positive wire. Measure across the shunt's small screws. The thin wires are connected straight to the battery's positive, so each needs its own fuse.
 - The shunt does not protect against overcurrent. Keep the heater's own fuse.
 - Do not power the remote from USB and battery at the same time without having checked that it is safe. The same applies to USB and the DC/DC converter on the heater unit. Put a switch in the wire to the 5V pin.
 
@@ -233,7 +276,7 @@ To record more presses, away from the heater:
 mkdir -p private/recordings/onoff && cd private/recordings/onoff
 rtl_433 -f 433.92M -s 1000k -S all      # stop with Ctrl+C
 cd ../../..
-python3 tools/frames.py private/recordings/onoff/*.cu8
+python3 tools/frames.py private/recordings/onoff/*.cu8    # --codes also shows unknown codes
 ```
 
 ## Trying the radio transmitter
@@ -489,8 +532,14 @@ pio device monitor -e datalog --quiet | tee logs/data-1.csv
 
 - Turn off with the heater's own stop command, never by cutting the power. It must be allowed to cool down.
 - Leave the heater's own protections in place.
-- Have a carbon monoxide alarm where people spend time.
-- Remote start may only be used when the exhaust is led outside and nothing flammable is nearby.
+- Have a carbon monoxide alarm where people spend time, also in the car.
+- Lead the exhaust outside, without leaks and away from doors, windows and air intakes.
+- Remote start may only be used when nothing flammable is nearby. Never in a garage or another enclosed space.
+- Do not leave the heater unattended. Its manual forbids it.
+- Do not charge the battery while the heater runs, so do not run the engine either. This is also from the manual.
+- Keep the remote away from children, and without power when it is not used. It can start the heater.
+- The original remote's code is fixed. Anyone who records it can start the heater, with or without this project. Cut the 12 V, after cooling, when the heater is not going to be used for a long time.
+- Work on the 12 V side only with the heater off, cooled down and the battery disconnected.
 
 ## References
 
