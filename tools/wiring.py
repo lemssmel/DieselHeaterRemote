@@ -376,11 +376,12 @@ tag(219.5, 90, "GND", "left")
 text(170, 159, "Battery voltage goes straight to the 5V pin.", 7)
 notes(186, 56, "Important", [
     "Never USB in the ESP32 while the switch is on. USB could push 5 V",
-    "into the battery. Charge through the charging module, switch off.",
+    "into the battery. Charge only through the charging module's own port.",
+    "The switch can be on while charging, but off is best.",
     "Check that OUT+ and OUT- give 3.0-4.2 V before the ESP32 is connected.",
     "Check the battery's polarity twice. Never solder on the cell itself.",
     "Do not hold Down while the remote starts.",
-    "The battery part has not been tried on real hardware yet.",
+    "The two 100 k\u03a9 resistors should be about equal.",
     "The ESP32 is seen from above with USB up. Compare with your board.",
 ])
 c.showPage()

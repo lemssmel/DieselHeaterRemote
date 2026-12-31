@@ -188,7 +188,7 @@ An assortment box of metal film resistors, 1/4 W and 1%, covers everything.
 | 4.7 kΩ | 1 | | DS18B20, between data and 3.3 V |
 | 47 kΩ | 1 | | Data line, in series to GPIO 20 |
 | 82 kΩ | 1 | | Data line, from GPIO 20 to ground |
-| 100 kΩ | | 2 | Voltage divider for battery measurement |
+| 100 kΩ | | 2 | Voltage divider for battery measurement. The two should be about equal |
 
 The data line values apply if the signal is 5 V. Measure first:
 
@@ -206,7 +206,7 @@ The data line values apply if the signal is 5 V. Measure first:
 
 ## Suggested pinout
 
-The [wiring diagram](docs/wiring.pdf) shows the same thing for printing. The pins have been tried on real hardware, except the remote's battery voltage and the heater unit's data line. Compare with the markings on the board.
+The [wiring diagram](docs/wiring.pdf) shows the same thing for printing. The pins have been tried on real hardware, except the heater unit's data line. Compare with the markings on the board.
 
 | GPIO | Heater unit | Remote |
 | --- | --- | --- |
@@ -252,6 +252,8 @@ Other CC1101 modules can have a different order, also for GND and VCC. Check bef
 - The shunt goes in the heater's positive wire. Measure across the shunt's small screws. The thin wires are connected straight to the battery's positive, so each needs its own fuse.
 - The shunt does not protect against overcurrent. Keep the heater's own fuse.
 - Do not power the remote from USB and battery at the same time without having checked that it is safe. The same applies to USB and the DC/DC converter on the heater unit. Put a switch in the wire to the 5V pin.
+- Charge the remote through the charging module's own port, never through the ESP32 while the switch is on. The remote can be on while it charges, but the switch should be off for a full charge. The battery level shows too high while charging.
+- The DC/DC converter must join IN- and OUT- inside, because the heater unit gets its shared ground that way. Measure without power: close to 0 Ω.
 
 ## The original remote's signal
 
@@ -334,7 +336,7 @@ pio run -e demo -t upload
 pio device monitor -e remote
 ```
 
-The real program looks the same but asks the heater unit over the radio every two seconds, or once a minute while the display is off. While the display is off, the ESP32 is in light sleep between the questions and the radio is powered down. Any button wakes it. It does not sleep while a computer is connected by USB. **Sleep and waking have not been tested on battery yet.** A power bank can turn itself off because the current is so low. It needs `include/link_key.hpp`. Without the sensors it can be tried against `linktest_heater` on the other board:
+The real program looks the same but asks the heater unit over the radio every two seconds, or once a minute while the display is off. While the display is off, the ESP32 is in light sleep between the questions and the radio is powered down. Any button wakes it. It does not sleep while a computer is connected by USB. The remote has been tried on its 18650 battery and works. **Not measured yet:** the current in sleep, the battery life, and that it really asks once a minute while it sleeps. A power bank can turn itself off because the current is so low. It needs `include/link_key.hpp`. Without the sensors it can be tried against `linktest_heater` on the other board:
 
 ```sh
 pio run -e remote -t upload
