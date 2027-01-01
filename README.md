@@ -4,7 +4,7 @@ Remote control with feedback for a diesel heater from Jula.
 
 > **Warning: this is a hobby project that controls something that burns diesel. Use it at your own risk.**
 >
-> - **It is not finished.** It has never started or stopped a real heater with its final program, and the limits that decide what the heater is doing come from a single run.
+> - **It is hardly tested.** It has started and stopped one real heater once, and the limits that decide what the heater is doing come from a few runs at one power level.
 > - **Danger to life:** exhaust contains carbon monoxide. It must be led outside, and there must be a carbon monoxide alarm where people are. Never start the heater in a garage or another enclosed space.
 > - **Fire:** nothing flammable may be near the heater or its exhaust.
 > - **Do not leave the heater unattended.** The heater's manual forbids it. Only start it when you are nearby and know that it is safe.
@@ -12,7 +12,7 @@ Remote control with feedback for a diesel heater from Jula.
 >
 > Read [Safety](#safety) before you build or start anything. The project has no connection to Jula or the heater's manufacturer.
 
-**Status:** the original remote's signal has been recorded and decoded. The remote's display, buttons and CC1101 work on an ESP32-C3, with a simulated heater. The heater reacts to all four buttons sent from the ESP32-C3, and has been started that way. The logging program has been started on an ESP32-C3. The two-way link works between two boards, and the remote and the heater unit have their real programs. A start and a stop of the real heater have been logged. The current is clear, but the exhaust temperature was wrong. The data line has not been tried yet.
+**Status:** the original remote's signal has been recorded and decoded. The remote's display, buttons and CC1101 work on an ESP32-C3, with a simulated heater. The heater reacts to all four buttons sent from the ESP32-C3, and has been started that way. The logging program has been started on an ESP32-C3. The two-way link works between two boards, and the remote and the heater unit have their real programs. A start and a stop of the real heater have been logged. The heater unit follows the state correctly, and the heater has been started and stopped with our own remote. The data line has not been tried yet.
 
 ## Build your own
 
@@ -380,7 +380,7 @@ The display shows the number of answers, the signal strength and how long ago th
 
 ## The heater unit's logic
 
-The logic is in `lib/unit` and has been tested against a pretend heater on a computer. The program in `src/heater` connects it to the sensors and the radio. It does not read the data line. It has been tried together with the remote at the table. Without the sensors the remote shows *Unknown state* and cannot start anything. With them it shows *Off* and the readings. **This logic has not been tried with the heater yet,** but it follows [the logged run](#a-logged-run) correctly. The state is also *Off* when the heater has no power, because no current flows then.
+The logic is in `lib/unit` and has been tested against a pretend heater on a computer. The program in `src/heater` connects it to the sensors and the radio. It does not read the data line. It has been tried together with the remote at the table. Without the sensors the remote shows *Unknown state* and cannot start anything. With them it shows *Off* and the readings. It has followed a real start and stop correctly, made with the original remote, see [the logged runs](#a-logged-run). It has also started and stopped the heater on command from the remote. The state is also *Off* when the heater has no power, because no current flows then.
 
 ```sh
 pio run -e heater -t upload
@@ -414,9 +414,13 @@ Start and stop with the original remote, at one power level. The same run is use
 
 The whole run used about 1 Ah.
 
-**The exhaust temperature was wrong.** It jumped with the current, about 156 °C per ampere, and showed 1024 °C or nothing while the glow plug was on. The likely cause is that the thermocouple's tip has electrical contact with the exhaust pipe, so that the voltage drop in the ground wire is added to its signal. Insulate the tip with something that can take the heat, or use an ungrounded thermocouple.
+**The exhaust temperature was wrong in the first run.** It jumped with the current, about 156 °C per ampere, and showed 1024 °C or nothing while the glow plug was on. The likely cause is that the thermocouple's tip has electrical contact with the exhaust pipe, so that the voltage drop in the ground wire is added to its signal. Insulate the tip with something that can take the heat, or use an ungrounded thermocouple.
 
-All limits are in `Limits` in `lib/unit/unit.hpp`. They fit this run, but are **preliminary**. Not seen yet:
+**The second run** was made with this logic in the heater unit and the thermocouple fixed. The currents and times were almost the same. The state was *Starting* 4 seconds after the start, *Running* 20 seconds after the glow plug went off, *Cooling* 7 seconds after the stop and *Off* about 5 seconds after the heater went quiet. The exhaust temperature rose smoothly from 8 to 160 °C, without jumps.
+
+**The third run** was started and stopped with our own remote, with the heater unit in the car. Both commands got through with one M and one ON/OFF each. The current rose 2 seconds after ON/OFF at the start, and changed after 4 seconds at the stop. The signal from the remote was about -28 dBm, and every state was right.
+
+All limits are in `Limits` in `lib/unit/unit.hpp`. They fit all three runs, but are **preliminary**. Not seen yet:
 
 - Other power levels. At low power the heater could draw as little as its fan does when it stops.
 - A failed ignition, and whether the heater then tries again by itself.
@@ -539,7 +543,7 @@ pio device monitor -e datalog --quiet | tee logs/data-1.csv
 - [x] The screen is on the heater's panel
 - [x] Is the same signal sent for both presses? The ESP32-C3 sends the same signal each time, and both wake and start work
 - [x] How long does the screen stay awake after a press? 5 minutes according to the manual, not timed
-- [x] How quickly do start and stop show in the current? Within 1-2 seconds
+- [x] How quickly do start and stop show in the current? Within 1-4 seconds
 - [ ] Does the current show when the screen turns on?
 - [x] What does the current look like at shutdown? The glow plug runs for about 95 seconds, and then the fan slows down
 - [x] If contact with the remote is lost while the heater is running, it keeps running until someone turns it off
