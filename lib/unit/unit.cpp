@@ -77,10 +77,6 @@ void Unit::estimate(const Sample &s, uint32_t now) {
 
 bool Unit::request(Request request, uint32_t now) {
     if (!ready() || request == Request::None || request != model::allowed(state_)) return false;
-    if (request == Request::Start) {
-        remoteStart_ = true;
-        contact(now);
-    }
     request_ = request;
     reacting_ = false;
     next(Phase::Begin, now);
@@ -141,24 +137,8 @@ Button Unit::press(const Sample &s, uint32_t now) {
     return Button::None;
 }
 
-// Stops a heater that was started with the remote if contact has been lost for too long.
-// A heater started from its own panel is left alone.
-void Unit::watchContact(uint32_t now) {
-    if (!remoteStart_ || !ready()) return;
-    if (state_ == Heater::Off || state_ == Heater::Fault) {
-        remoteStart_ = false;
-        return;
-    }
-    if (now - contactAt_ < limits_.contactMs || (stopTried_ && now - stopTriedAt_ < limits_.retryMs)) return;
-    if (request(Request::Stop, now)) {
-        stopTried_ = true;
-        stopTriedAt_ = now;
-    }
-}
-
 Button Unit::update(const Sample &sample, uint32_t now) {
     estimate(sample, now);
-    watchContact(now);
     return press(sample, now);
 }
 

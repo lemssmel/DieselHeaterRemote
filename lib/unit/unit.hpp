@@ -31,9 +31,6 @@ struct Limits {
     uint32_t wakeMs = 2000;     // From M to ON/OFF. The screen stays on for 5 minutes
     uint32_t waitMs = 15000;    // Longest wait for a reaction to ON/OFF
     uint32_t quietMs = 20000;   // Pause after a command, so that the state is certain before the next
-    // Decided by the user, not a guess: a heater started with the remote runs this long without contact
-    uint32_t contactMs = 2 * 60 * 60 * 1000;
-    uint32_t retryMs = 10 * 60 * 1000; // Time between attempts if that stop does not work
 };
 
 class Unit {
@@ -45,9 +42,6 @@ public:
     // False if the command does not fit the state or if the last one is not finished.
     bool request(model::Request request, uint32_t now);
 
-    // Call for every valid message from the remote.
-    void contact(uint32_t now) { contactAt_ = now; stopTried_ = false; }
-
     model::Heater state() const { return state_; }
     bool ready() const { return phase_ == Phase::Idle; }
 
@@ -55,7 +49,6 @@ private:
     enum class Phase : uint8_t { Idle, Begin, Wake, Wait, Quiet };
 
     void enter(model::Heater state, uint32_t now);
-    void watchContact(uint32_t now);
     void estimate(const Sample &sample, uint32_t now);
     Button press(const Sample &sample, uint32_t now);
     void next(Phase phase, uint32_t now) { phase_ = phase; phaseAt_ = now; }
@@ -66,9 +59,6 @@ private:
     bool started_ = false, missing_ = false, active_ = false, idleInFault_ = false;
     uint32_t enteredAt_ = 0, missingAt_ = 0, activeAt_ = 0;
     float first_ = 0, lowest_ = 0, highest_ = 0; // Exhaust temperatures since the state changed
-    // Contact with the remote
-    bool remoteStart_ = false, stopTried_ = false;
-    uint32_t contactAt_ = 0, stopTriedAt_ = 0;
     // Presses
     Phase phase_ = Phase::Idle;
     model::Request request_ = model::Request::None;

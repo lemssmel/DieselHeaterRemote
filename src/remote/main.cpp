@@ -90,7 +90,7 @@ public:
         if (remote_.takeResult() == radiolink::Result::Rejected) menu.reject(now);
         menu.setStatus(remote_.status());
 
-        // Rarely while the display is off, but well within the heater unit's two hours.
+        // Rarely while the display is off, but often enough for a new fault to be noticed.
         remote_.pollEvery(asleep ? AsleepPollMs : radiolink::Remote::PollMs);
         if (remote_.transmit(now, random_.next(), packet)) {
             ++questions_;

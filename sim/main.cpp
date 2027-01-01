@@ -120,7 +120,6 @@ int interactive() {
         if (remote.transmit(now, uint32_t(random()), question) && arrives()) {
             ui::Request execute;
             if (base.receive(question, actual, logic.ready(), now, uint32_t(random()), answer, execute)) {
-                logic.contact(now);
                 logic.request(execute, now);
                 if (arrives()) remote.receive(answer, now);
             }

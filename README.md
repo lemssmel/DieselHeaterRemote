@@ -387,17 +387,17 @@ pio run -e heater -t upload
 pio device monitor -e heater    # a log once a second as CSV
 ```
 
-**This program can start the heater.** It sends M and ON/OFF at 0 dBm, but only after a command from the remote, or to stop a heater that has been without contact for two hours. Without the current and exhaust sensors the state is unknown, and all commands are refused.
+**This program can start the heater.** It sends M and ON/OFF at 0 dBm, but only after a command from the remote. Without the current and exhaust sensors the state is unknown, and all commands are refused.
 
 - **State:** calculated from current and exhaust temperature. If a reading is missing for five seconds, the state becomes unknown. A clearly negative current counts as missing, because the shunt's sense wires are then swapped. If the exhaust gets hot without any current, the state is a fault, because the current sensor has probably come loose.
 - **A failed start** is shown as a fault. The heater must then be started on site before remote start works again. This also applies if someone cancels a start from the panel.
 - **Presses:** M wakes the panel's screen, and two seconds later ON/OFF is sent. Always exactly one ON/OFF per command, even if the heater does not react.
 - **After a command** the unit is busy for 20 seconds, so that the state is certain before the next one.
-- **Lost contact:** a heater started with the remote keeps running for two hours without contact and is then turned off normally, with cooling. Contact within that time restarts the two hours. If the heater does not react to the stop, it is tried again every ten minutes. If the state is unknown, nothing is sent. A heater started from its own panel or the original remote is left alone, and so is one that was already running when the heater unit restarted.
+- **Lost contact:** the heater keeps running until someone turns it off, with the remote, the original remote or the panel. **There is no automatic stop.** If the remote is out of range or its battery is empty, use the original remote or the panel.
 - **If the program hangs,** the unit restarts after ten seconds. The state is then unknown until it is certain again.
-- **A sleeping remote** still wakes and contacts the heater unit once a minute, so it does not count as lost contact.
+- **A sleeping remote** still wakes and contacts the heater unit once a minute, so a new fault turns on its display.
 
-All limits are in `Limits` in `lib/unit/unit.hpp` and, except for the two hours, are **preliminary**. They must be set from logs of the real heater. The biggest uncertainties:
+All limits are in `Limits` in `lib/unit/unit.hpp` and are **preliminary**. They must be set from logs of the real heater. The biggest uncertainties:
 
 - How soon does a stop show in the current? If it does not show within 15 seconds, the unit thinks that the heater did not hear.
 - What does ON/OFF do while the heater is cooling down? The unit never sends it then, but its picture of the state can be wrong.
@@ -522,7 +522,7 @@ pio device monitor -e datalog --quiet | tee logs/data-1.csv
 - [ ] How quickly do start and stop show in the current?
 - [ ] Does the current show when the screen turns on?
 - [ ] What does the current look like at shutdown? The glow plug may run then too and look like a start.
-- [x] If contact with the remote is lost while the heater is running, it continues for two hours and is then turned off
+- [x] If contact with the remote is lost while the heater is running, it keeps running until someone turns it off
 - [ ] Which wires go to the panel, and which one is data?
 - [ ] The data line's voltage and speed
 - [ ] Does the data line show the state, error codes and whether the screen is awake?

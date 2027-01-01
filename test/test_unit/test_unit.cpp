@@ -262,67 +262,14 @@ void test_lower_power_is_still_running() {
     STATE(Running, r);
 }
 
-constexpr uint32_t TwoHours = 2 * 60 * 60; // Seconds
-
-void test_lost_contact_stops_after_two_hours() {
-    for (uint32_t start : {0u, 0xFFFFFFFFu - 3600000u}) { // Also when the clock wraps
-        Rig r;
-        r.now = start;
-        r.heater.advance(start);
-        r.running();
-        r.unit.contact(r.now);
-        r.run(TwoHours - 5);
-        STATE(Running, r);
-        TEST_ASSERT_EQUAL(0, r.presses);
-        r.run(30);
-        ACTUAL(Cooling, r); // Normal shutdown with cooling
-        TEST_ASSERT_EQUAL(1, r.presses);
-        TEST_ASSERT_TRUE(r.until(State::Off, 300));
-        r.run(TwoHours);
-        ACTUAL(Off, r);
-        TEST_ASSERT_EQUAL(1, r.presses);
-    }
-}
-
-void test_contact_restarts_the_two_hours() {
+// The heater keeps running without contact with the remote, whoever started it.
+void test_runs_on_without_commands() {
     Rig r;
     r.running();
-    r.run(TwoHours - 600);
-    r.unit.contact(r.now);
-    r.run(TwoHours - 5);
+    r.run(5 * 60 * 60);
+    ACTUAL(Running, r);
     STATE(Running, r);
     TEST_ASSERT_EQUAL(0, r.presses);
-}
-
-void test_panel_start_is_left_alone() {
-    Rig r;
-    r.running(); // The first run is started with the remote
-    r.unit.request(Request::Stop, r.now);
-    r.run(300);
-    ACTUAL(Off, r);
-    r.presses = 0;
-    r.panel();
-    TEST_ASSERT_TRUE(r.until(State::Running, 90));
-    r.run(2 * TwoHours);
-    ACTUAL(Running, r);
-    TEST_ASSERT_EQUAL(0, r.presses);
-}
-
-void test_lost_contact_stop_is_retried() {
-    Rig r;
-    r.running();
-    r.unit.contact(r.now);
-    r.heater.deaf = true;
-    r.run(TwoHours + 60);
-    TEST_ASSERT_EQUAL(1, r.presses);
-    ACTUAL(Running, r);
-    r.heater.deaf = false;
-    r.run(500);
-    TEST_ASSERT_EQUAL(1, r.presses); // Waits ten minutes
-    r.run(70);
-    TEST_ASSERT_EQUAL(2, r.presses);
-    ACTUAL(Cooling, r);
-    TEST_ASSERT_TRUE(r.until(State::Off, 300));
 }
 
 int main() {
@@ -340,9 +287,6 @@ int main() {
     RUN_TEST(test_power_lost_when_hot);
     RUN_TEST(test_hot_without_current_is_a_fault);
     RUN_TEST(test_lower_power_is_still_running);
-    RUN_TEST(test_lost_contact_stops_after_two_hours);
-    RUN_TEST(test_contact_restarts_the_two_hours);
-    RUN_TEST(test_panel_start_is_left_alone);
-    RUN_TEST(test_lost_contact_stop_is_retried);
+    RUN_TEST(test_runs_on_without_commands);
     return UNITY_END();
 }

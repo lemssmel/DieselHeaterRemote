@@ -1,9 +1,8 @@
 // The heater unit. It works out what the heater is doing from the current and the exhaust temperature,
 // answers the remote, and starts and stops the heater by imitating the original remote.
 //
-// Nothing is sent to the heater without a command from the remote, except that a heater started with
-// the remote is stopped after two hours without contact. Without the sensors the state is unknown,
-// and all commands are then refused.
+// Nothing is sent to the heater without a command from the remote. A running heater keeps running if
+// contact is lost. Without the sensors the state is unknown, and all commands are then refused.
 //
 // Prints a log once a second as CSV. Lines that start with # are messages.
 #include <Arduino.h>
@@ -63,7 +62,6 @@ void answer(uint32_t now) {
     const bool ready = logic.ready() && codesPresent();
     if (!base.receive(question, status, ready, now, randomSource.next(), reply, execute)) return;
     heardAt = now;
-    logic.contact(now);
     if (execute != model::Request::None) {
         const bool accepted = logic.request(execute, now);
         Serial.printf("# %s from the remote, %d dBm%s\n", execute == model::Request::Start ? "Start" : "Stop", dbm,
