@@ -376,7 +376,7 @@ pio run -e linktest_heater -t upload    # the other board
 
 The display shows the number of answers, the signal strength and how long ago the last answer came. OK starts and stops the pretend heater. Both boards have the same USB ID, so connect one at a time when uploading.
 
-**Result:** at the first test the heater unit answered every question, and a start command got through. The power was -10 dBm then, and the signal was usually about -36 dBm. With the remote's real program and +10 dBm, all 12 questions were answered, and the remote still had contact at about 50 m with the heater unit's board indoors. It has not been tried from inside the car. Both boards transmit roughly 30 kHz too low according to the RTL-SDR, which does not matter to the link since they are off by about the same amount.
+**Result:** at the first test the heater unit answered every question, and a start command got through. The power was -10 dBm then, and the signal was usually about -36 dBm. With the remote's real program and +10 dBm, all 12 questions were answered, and the remote still had contact at about 50 m with the heater unit's board indoors. With the heater unit in the car, powered by the DC/DC converter, the remote has contact from indoors about 50 m away. The limit has not been reached. Both boards transmit roughly 30 kHz too low according to the RTL-SDR, which does not matter to the link since they are off by about the same amount.
 
 ## The heater unit's logic
 
@@ -552,7 +552,7 @@ pio device monitor -e datalog --quiet | tee logs/data-1.csv
 - [ ] Does the data line show the state, error codes and whether the screen is awake?
 - [x] Is the shunt marked 75 mV? Yes, 50 A 75 mV.
 - [x] The temperature board is a MAX6675
-- [ ] Desired range
+- [x] Desired range: about 50 m, from indoors to the car
 
 ## Safety
 
