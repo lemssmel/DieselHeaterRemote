@@ -336,7 +336,7 @@ pio run -e demo -t upload
 pio device monitor -e remote
 ```
 
-The real program looks the same but asks the heater unit over the radio every two seconds, or once a minute while the display is off. While the display is off, the ESP32 is in light sleep between the questions and the radio is powered down. Any button wakes it. It does not sleep while a computer is connected by USB. The remote has been tried on its 18650 battery and works. **Not measured yet:** the current in sleep, the battery life, and that it really asks once a minute while it sleeps. A power bank can turn itself off because the current is so low. It needs `include/link_key.hpp`. Without the sensors it can be tried against `linktest_heater` on the other board:
+The real program looks the same but asks the heater unit over the radio every two seconds, or once a minute while the display is off. While the display is off, the ESP32 is in light sleep between the questions and the radio is powered down. Any button wakes it. It does not sleep while a computer is connected by USB. The remote has been tried on its 18650 battery and works. With its display off, the heater unit heard it once a minute, and every two seconds after it was woken. **Not measured yet:** the current in sleep and the battery life. A power bank can turn itself off because the current is so low. It needs `include/link_key.hpp`. Without the sensors it can be tried against `linktest_heater` on the other board:
 
 ```sh
 pio run -e remote -t upload
