@@ -62,6 +62,7 @@ int interactive() {
     setup(display);
     ui::Ui menu;
     FakeHeater heater;
+    heater.glowMs = 40000; // The real one takes three and a half minutes
     unit::Unit logic;
     unsigned presses = 0;
     // The same link the units will use, with a pretend radio that can lose messages.

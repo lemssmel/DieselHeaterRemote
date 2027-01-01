@@ -14,23 +14,38 @@ struct Sample {
 // A button on the original remote.
 enum class Button : uint8_t { None, M, OnOff };
 
-// ALL VALUES ARE PRELIMINARY and must be set from logs of the real heater.
+// Set from one log of the real heater at one power level, see test/test_unit/real_run.hpp.
+// Values marked (guess) did not show in that log.
 struct Limits {
-    float activeAmps = 0.5f;    // Above this, the heater is working
-    float litC = 60;            // The exhaust is at least this hot once it has ignited
-    float litRiseC = 40;        // and has risen at least this much during the start
-    float hotC = 120;           // No current while the exhaust is hotter than this is a fault
-    float reheatC = 25;         // A rise this large while cooling means it is running again
-    float changeAmps = 0.4f;    // A change this large counts as a reaction to stop
-    uint32_t onMs = 3000;       // The current must be high for this long
-    uint32_t offMs = 5000;      // or low for this long before it counts
-    uint32_t sensorMs = 5000;   // Readings may be missing for this long
-    uint32_t observeMs = 30000; // Time to judge a heater that is already working
-    uint32_t startMs = 600000;  // Longest time for a start
-    uint32_t reactMs = 1000;    // A reaction must be visible for this long
-    uint32_t wakeMs = 2000;     // From M to ON/OFF. The screen stays on for 5 minutes
-    uint32_t waitMs = 15000;    // Longest wait for a reaction to ON/OFF
-    uint32_t quietMs = 20000;   // Pause after a command, so that the state is certain before the next
+    float idleAmps = 0.2f;       // Off draws 0.10-0.15 A, and the slowest fan 0.32 A
+    float coolAmps = 0.45f;      // Only a fan that is stopping draws less than this (guess at low power)
+    float runAmps = 2.0f;        // Running draws 2.6-2.9 A, and the fan alone at most 1.65 A
+    float glowAmps = 4.5f;       // The glow plug is on: 5.5-9 A, both at start and at stop
+    float changeAmps = 0.4f;     // A change this large counts as a reaction to stop
+    float hotC = 60;             // Exhaust this hot
+    float hotRiseC = 40;         // that has risen this much while off: the current sensor is loose (guess)
+    uint32_t onMs = 3000;        // The current must be high for this long
+    uint32_t offMs = 5000;       // or low for this long before it counts
+    uint32_t coolMs = 10000;
+    uint32_t sensorMs = 5000;    // Readings may be missing for this long
+    uint32_t litMs = 10000;      // Running current for this long after the glow plug: it has ignited
+    uint32_t observeMs = 30000;  // The same when we do not know what happened before
+    uint32_t steadyMs = 120000;  // A steady lower current for this long is not a fan that is stopping
+    uint32_t hotMs = 30000;
+    uint32_t startMs = 600000;   // Longest time for a start. 218 s in the log
+    uint32_t reactMs = 1000;     // A reaction must be visible for this long
+    uint32_t wakeMs = 2000;      // From M to ON/OFF. The screen stays on for 5 minutes
+    uint32_t waitMs = 15000;     // Longest wait for a reaction to ON/OFF. 1-2 s in the log
+    uint32_t quietMs = 20000;    // Pause after a command, so that the state is certain before the next
+};
+
+// How long something has been true or false.
+struct Signal {
+    bool value = false;
+    uint32_t at = 0;
+    void reset(bool v, uint32_t now) { value = v; at = now; }
+    void set(bool v, uint32_t now) { if (v != value) reset(v, now); }
+    bool held(bool v, uint32_t ms, uint32_t now) const { return value == v && now - at >= ms; }
 };
 
 class Unit {
@@ -47,8 +62,9 @@ public:
 
 private:
     enum class Phase : uint8_t { Idle, Begin, Wake, Wait, Quiet };
+    enum class Glow : uint8_t { NotSeen, On, Ended }; // In the current state
 
-    void enter(model::Heater state, uint32_t now);
+    void enter(model::Heater state, uint32_t now, Glow glow = Glow::NotSeen);
     void estimate(const Sample &sample, uint32_t now);
     Button press(const Sample &sample, uint32_t now);
     void next(Phase phase, uint32_t now) { phase_ = phase; phaseAt_ = now; }
@@ -56,9 +72,11 @@ private:
     Limits limits_;
     // State
     model::Heater state_ = model::Heater::Unknown;
-    bool started_ = false, missing_ = false, active_ = false, idleInFault_ = false;
-    uint32_t enteredAt_ = 0, missingAt_ = 0, activeAt_ = 0;
-    float first_ = 0, lowest_ = 0, highest_ = 0; // Exhaust temperatures since the state changed
+    Glow glow_ = Glow::NotSeen;
+    bool missing_ = true, idleInFault_ = false;
+    uint32_t enteredAt_ = 0, missingAt_ = 0, steadyAt_ = 0;
+    Signal active_, glowing_, running_, slow_, hot_;
+    float steady_ = 0, lowestC_ = NAN;
     // Presses
     Phase phase_ = Phase::Idle;
     model::Request request_ = model::Request::None;

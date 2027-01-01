@@ -1,8 +1,9 @@
-// The heater unit. It works out what the heater is doing from the current and the exhaust temperature,
+// The heater unit. It works out what the heater is doing from the current it draws,
 // answers the remote, and starts and stops the heater by imitating the original remote.
 //
 // Nothing is sent to the heater without a command from the remote. A running heater keeps running if
-// contact is lost. Without the sensors the state is unknown, and all commands are then refused.
+// contact is lost. Without the current sensor the state is unknown,
+// and all commands are then refused.
 //
 // Prints a log once a second as CSV. Lines that start with # are messages.
 #include <Arduino.h>

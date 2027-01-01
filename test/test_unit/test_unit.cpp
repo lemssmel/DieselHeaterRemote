@@ -1,4 +1,5 @@
 #include "fake_heater.hpp"
+#include "real_run.hpp"
 #include "unit.hpp"
 #include <initializer_list>
 #include <unity.h>
@@ -43,7 +44,7 @@ struct Rig {
     void running() {
         TEST_ASSERT_TRUE(until(State::Off, 10));
         TEST_ASSERT_TRUE(unit.request(Request::Start, now));
-        TEST_ASSERT_TRUE(until(State::Running, 90));
+        TEST_ASSERT_TRUE(until(State::Running, 300));
         run(60);
         presses = wakes = 0;
     }
@@ -64,7 +65,7 @@ void test_full_cycle() {
         TEST_ASSERT_TRUE(r.until(State::Starting, 15));
         TEST_ASSERT_EQUAL(1, r.presses);
         TEST_ASSERT_EQUAL(1, r.wakes);
-        TEST_ASSERT_TRUE(r.until(State::Running, 60));
+        TEST_ASSERT_TRUE(r.until(State::Running, 300));
         r.run(120);
         STATE(Running, r);
         TEST_ASSERT_EQUAL(1, r.presses);
@@ -89,7 +90,7 @@ void test_screen_on_or_off() {
         r.heater.pressM(r.now);
         r.run(before);
         TEST_ASSERT_TRUE(r.unit.request(Request::Start, r.now));
-        r.run(100);
+        r.run(300);
         ACTUAL(Running, r);
         STATE(Running, r);
         TEST_ASSERT_EQUAL(1, r.presses);
@@ -119,7 +120,7 @@ void test_lost_wake() {
     ACTUAL(Off, r);
     STATE(Off, r);
     TEST_ASSERT_TRUE(r.unit.request(Request::Start, r.now));
-    r.run(100);
+    r.run(300);
     ACTUAL(Running, r);
     TEST_ASSERT_EQUAL(2, r.presses);
 }
@@ -131,7 +132,7 @@ void test_started_on_site_at_the_same_time() {
     r.unit.request(Request::Start, r.now);
     r.run(1);
     r.panel();
-    r.run(100);
+    r.run(300);
     ACTUAL(Running, r);
     TEST_ASSERT_EQUAL(0, r.presses);
 }
@@ -154,13 +155,13 @@ void test_failed_start() {
     r.heater.lights = false;
     r.until(State::Off, 10);
     r.unit.request(Request::Start, r.now);
-    TEST_ASSERT_TRUE(r.until(State::Fault, 120));
+    TEST_ASSERT_TRUE(r.until(State::Fault, 500));
     r.run(60);
     STATE(Fault, r);
     TEST_ASSERT_FALSE(r.unit.request(Request::Start, r.now));
     r.heater.lights = true;
     r.panel(); // Started on site
-    TEST_ASSERT_TRUE(r.until(State::Running, 90));
+    TEST_ASSERT_TRUE(r.until(State::Running, 300));
 }
 
 // The command is given at the very moment the last one is finished.
@@ -173,6 +174,8 @@ void test_stop_during_start() {
     STATE(Starting, r);
     TEST_ASSERT_TRUE(r.unit.request(Request::Stop, r.now));
     r.run(60);
+    TEST_ASSERT_FALSE(r.unit.request(Request::Stop, r.now)); // Not twice
+    r.run(300);
     ACTUAL(Off, r);
     STATE(Off, r); // Not a fault
 }
@@ -182,7 +185,7 @@ void test_used_from_the_panel() {
     r.until(State::Off, 10);
     r.panel();
     TEST_ASSERT_TRUE(r.until(State::Starting, 5));
-    TEST_ASSERT_TRUE(r.until(State::Running, 90));
+    TEST_ASSERT_TRUE(r.until(State::Running, 300));
     r.run(60);
     r.panel();
     TEST_ASSERT_TRUE(r.until(State::Cooling, 60));
@@ -199,7 +202,11 @@ void test_unit_restarts_while_heater_works() {
     TEST_ASSERT_TRUE(r.until(State::Running, 40));
     r.panel();
     r.unit = unit::Unit();
-    TEST_ASSERT_TRUE(r.until(State::Cooling, 40));
+    while (r.heater.state() == Fake::Cooling) { // The glow plug and fan could also be a start
+        r.step();
+        STATE(Unknown, r);
+    }
+    TEST_ASSERT_TRUE(r.until(State::Off, 10));
 }
 
 void test_missing_sensor() {
@@ -237,7 +244,7 @@ void test_hot_without_current_is_a_fault() {
     Rig r;
     r.until(State::Off, 10);
     r.panel();
-    for (int i = 0; i < 900; ++i) {
+    for (int i = 0; i < 4000; ++i) {
         r.now += 100;
         r.heater.advance(r.now);
         unit::Sample s;
@@ -255,10 +262,10 @@ void test_lower_power_is_still_running() {
     r.running();
     unit::Sample s;
     s.amps = 1.0f;
-    for (float c = 180; c > 105; c -= 0.1f) {
-        s.exhaustC = c;
-        r.unit.update(s, r.now += 100);
-    }
+    for (int i = 0; i < 6000; ++i) r.unit.update(s, r.now += 100);
+    STATE(Running, r);
+    r.unit = unit::Unit(); // Also after a restart, but that takes longer
+    for (int i = 0; i < 1250; ++i) r.unit.update(s, r.now += 100);
     STATE(Running, r);
 }
 
@@ -270,6 +277,53 @@ void test_runs_on_without_commands() {
     ACTUAL(Running, r);
     STATE(Running, r);
     TEST_ASSERT_EQUAL(0, r.presses);
+}
+
+// Nothing but the current decides, so a missing or wrong exhaust temperature does not matter.
+void test_exhaust_sensor_is_not_needed() {
+    Rig r;
+    unit::Sample s;
+    for (int i = 0; i < 100; ++i) {
+        s.amps = 0.1f;
+        r.unit.update(s, r.now += 100);
+    }
+    STATE(Off, r);
+    TEST_ASSERT_TRUE(r.unit.request(Request::Start, r.now));
+}
+
+constexpr unsigned RealSeconds = sizeof RealAmps / sizeof *RealAmps;
+
+State replay(unit::Unit &u, unsigned second) {
+    unit::Sample s;
+    s.amps = RealAmps[second];
+    if (RealExhaust[second] >= 0) s.exhaustC = RealExhaust[second];
+    for (unsigned i = 0; i < 10; ++i) u.update(s, second * 1000 + i * 100);
+    return u.state();
+}
+
+void test_real_run() {
+    unit::Unit u;
+    for (unsigned t = 0; t < RealSeconds; ++t) {
+        const State state = replay(u, t);
+        if (t > 6 && t < RealStart) TEST_ASSERT_TRUE(state == State::Off);
+        if (t > RealStart + 5 && t < RealStart + 205) TEST_ASSERT_TRUE(state == State::Starting);
+        if (t > RealStart + 235 && t < RealStop) TEST_ASSERT_TRUE(state == State::Running);
+        if (t > RealStop + 6 && t < RealOff) TEST_ASSERT_TRUE(state == State::Cooling);
+        if (t > RealOff + 8) TEST_ASSERT_TRUE(state == State::Off);
+    }
+}
+
+// The unit restarts at any time during the run. It must never allow the wrong command.
+void test_real_run_after_restart() {
+    for (unsigned from = 0; from < RealSeconds; ++from) {
+        unit::Unit u;
+        for (unsigned t = from; t < RealSeconds; ++t) {
+            const Request allowed = model::allowed(replay(u, t));
+            if (allowed == Request::Start) TEST_ASSERT_TRUE(t < RealStart + 5 || t >= RealOff);
+            if (allowed == Request::Stop) TEST_ASSERT_TRUE(t >= RealStart && t < RealStop + 6);
+        }
+        TEST_ASSERT_TRUE(u.state() == State::Off || from + 6 > RealSeconds);
+    }
 }
 
 int main() {
@@ -288,5 +342,8 @@ int main() {
     RUN_TEST(test_hot_without_current_is_a_fault);
     RUN_TEST(test_lower_power_is_still_running);
     RUN_TEST(test_runs_on_without_commands);
+    RUN_TEST(test_exhaust_sensor_is_not_needed);
+    RUN_TEST(test_real_run);
+    RUN_TEST(test_real_run_after_restart);
     return UNITY_END();
 }

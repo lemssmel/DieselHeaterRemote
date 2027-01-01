@@ -4,11 +4,13 @@
 
 // Pretend heater with a panel, for tests and the simulator. It has the same buttons as the original
 // remote: any button turns on the screen, and ON/OFF starts or stops the heater if it is already on.
-// Current, temperatures and times are made up, and it starts faster than a real heater.
+// Currents and times are from a log of the real heater. The temperatures, the failed start and a
+// stop without the glow plug are made up.
 class FakeHeater {
 public:
     enum class State : uint8_t { Off, Starting, Running, Cooling };
 
+    uint32_t glowMs = 208000;   // At start
     uint32_t screenMs = 300000; // How long the screen stays on, from the manual
     bool shutdownGlow = true;   // The glow plug also runs at shutdown
     bool lights = true;         // Ignites when started
@@ -37,31 +39,39 @@ public:
         while (now - time_ >= 100) {
             time_ += 100;
             const uint32_t in = time_ - since_;
-            const bool burning = state_ == State::Running || (state_ == State::Starting && lights && in > 15000);
-            const float target = burning ? 185 : 8, seconds = burning ? 30 : 45;
+            const bool burning = state_ == State::Running || (state_ == State::Starting && lights && in > glowMs / 2);
+            const float target = burning ? 185 : 8, seconds = burning ? 30 : 90;
             exhaustC += (target - exhaustC) * 0.1f / seconds;
             airC += ((state_ == State::Running ? 24.0f : 7.5f) - airC) * 0.1f / 60;
-            if (state_ == State::Starting && exhaustC > 70) enter(State::Running, time_);
-            if (state_ == State::Starting && !lights && in > 60000) enter(State::Off, time_); // Gives up
-            if (state_ == State::Cooling && in > 15000 && exhaustC < 45) enter(State::Off, time_);
+            if (state_ == State::Starting && in > glowMs) {
+                enter(lights ? State::Running : State::Cooling, time_);
+                if (!lights) since_ -= StopGlowMs; // Gives up: only the fan
+            }
+            if (state_ == State::Cooling && in > StopGlowMs + FanMs) enter(State::Off, time_);
         }
     }
 
     float amps() const {
-        const float ripple = 0.1f * std::sin(time_ * 0.003f);
+        const float s = (time_ - since_) / 1000.0f, ripple = 0.1f * std::sin(time_ * 0.003f);
         switch (state_) {
-        case State::Starting: return 9.4f + ripple;
-        case State::Running: return 1.5f + ripple;
-        case State::Cooling: return (shutdownGlow && time_ - since_ < 10000 ? 8.5f : 2.2f) + ripple;
+        case State::Starting: return (s < 24 ? 3.0f + s * 0.19f : 7.6f) + ripple;
+        case State::Running: return (s < 28 ? 1.4f + s * 0.05f : 2.8f) + ripple;
+        case State::Cooling: {
+            if (shutdownGlow && s < StopGlowMs / 1000) return (s < 2 ? 4.0f : 5.5f + s * 0.035f) + ripple;
+            const float fan = s - (shutdownGlow ? StopGlowMs / 1000 : 0);
+            return fan < 25 ? 1.45f : std::fmax(0.32f, 1.45f * std::exp((25 - fan) / 75));
+        }
         case State::Off: break;
         }
-        return 0.03f;
+        return 0.1f;
     }
     float volts() const { return 12.8f - amps() * 0.07f; }
     State state() const { return state_; }
     bool screenOn(uint32_t now) const { return lit_ && now - screenAt_ < screenMs; }
 
 private:
+    static constexpr uint32_t StopGlowMs = 95000, FanMs = 160000;
+
     void enter(State state, uint32_t now) { state_ = state; since_ = now; }
 
     State state_ = State::Off;
