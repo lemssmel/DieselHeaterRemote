@@ -12,6 +12,10 @@ Remote control with feedback for a diesel heater from Jula.
 >
 > Read [Safety](#safety) before you build or start anything. The project has no connection to Jula or the heater's manufacturer.
 
+<img src="docs/remote.jpg" alt="The remote without its box: an ESP32-C3, display, three buttons, radio and battery. The display shows Starting" width="420">
+
+The remote before it gets a box, while it starts the real heater.
+
 **Status:** the original remote's signal has been recorded and decoded. The remote's display, buttons and CC1101 work on an ESP32-C3, with a simulated heater. The heater reacts to all four buttons sent from the ESP32-C3, and has been started that way. The logging program has been started on an ESP32-C3. The two-way link works between two boards, and the remote and the heater unit have their real programs. A start and a stop of the real heater have been logged. The heater unit follows the state correctly, and the heater has been started and stopped with our own remote. The data line has not been tried yet.
 
 ## Build your own
